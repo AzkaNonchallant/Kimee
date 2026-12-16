@@ -8,6 +8,7 @@ import '../../core/widgets/components.dart';
 import '../auth/auth_controller.dart';
 import '../calendar/calendar_controller.dart';
 import '../finance/finance_controller.dart';
+import '../profile/profile_controller.dart';
 import '../tasks/tasks_controller.dart';
 import 'dashboard_controller.dart';
 
@@ -24,6 +25,7 @@ class DashboardScreen extends ConsumerWidget {
         ? 28.0
         : 20.0;
     final dashboard = ref.watch(dashboardProvider);
+    final calendar = ref.watch(calendarEventsProvider(DateTime.now()));
     final tasks = ref.watch(dashboardTasksProvider);
     final transactions = ref.watch(dashboardTransactionsProvider);
     final user = ref.watch(authProvider).asData?.value;
@@ -133,10 +135,12 @@ class DashboardScreen extends ConsumerWidget {
           ),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(horizontal, 28, horizontal, 12),
-            sliver: const SliverToBoxAdapter(
+            sliver: SliverToBoxAdapter(
               child: SectionTitle(
                 'Ringkasan hari ini',
                 subtitle: 'Data dari semua bagian hidupmu',
+                action: 'Analitik',
+                onAction: () => onNavigate(6),
               ),
             ),
           ),
@@ -350,7 +354,7 @@ class DashboardScreen extends ConsumerWidget {
             padding: EdgeInsets.fromLTRB(horizontal, 28, horizontal, 12),
             sliver: SliverToBoxAdapter(
               child: SectionTitle(
-                'Langkah berikutnya',
+                'Jadwal hari ini',
                 action: 'Kalender',
                 onAction: () => onNavigate(1),
               ),
@@ -359,22 +363,131 @@ class DashboardScreen extends ConsumerWidget {
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: horizontal),
             sliver: SliverToBoxAdapter(
-              child: dashboard.when(
-                data: (data) => _NextSessionCard(
-                  session:
-                      data['workout']?['next_session'] as Map<String, dynamic>?,
-                ),
+              child: calendar.when(
                 loading: () => const AppCard(
                   child: SizedBox(height: 70, child: LoadingState()),
                 ),
-                error: (_, __) => const AppCard(
-                  child: EmptyState(
-                    title: 'Jadwal latihan kosong',
-                    message: 'Sesi latihan berikutnya akan muncul di sini.',
-                    icon: Icons.event_available_rounded,
+                error: (error, _) => AppCard(
+                  child: LoadError(
+                    message: ref.read(apiProvider).errorMessage(error),
+                    onRetry: () =>
+                        ref.invalidate(calendarEventsProvider(DateTime.now())),
                   ),
                 ),
+                data: (items) {
+                  final now = DateTime.now();
+                  final today = items.where((event) {
+                    final date = _date(event['date']);
+                    return date != null &&
+                        date.year == now.year &&
+                        date.month == now.month &&
+                        date.day == now.day;
+                  }).toList();
+                  if (today.isEmpty) {
+                    return const AppCard(
+                      child: EmptyState(
+                        title: 'Hari ini cukup lapang',
+                        message: 'Jadwal dari tugas, aktivitas, dan latihan akan tampil di sini.',
+                        icon: Icons.event_available_rounded,
+                      ),
+                    );
+                  }
+                  return AppCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (final event in today)
+                          ListTile(
+                            leading: Icon(
+                              _eventIcon(event['type']),
+                              color: AppColors.steel,
+                            ),
+                            title: Text(
+                              '${event['title'] ?? 'Kegiatan'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              '${event['type'] ?? ''} · ${event['starts_at'] ?? 'Sepanjang hari'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onTap: () => onNavigate(
+                              event['type'] == 'workout'
+                                  ? 2
+                                  : event['type'] == 'transaction'
+                                  ? 3
+                                  : 1,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(horizontal, 28, horizontal, 12),
+            sliver: SliverToBoxAdapter(
+              child: SectionTitle(
+                'Aktivitas terbaru',
+                action: 'Semua',
+                onAction: () => onNavigate(4),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: horizontal),
+            sliver: SliverToBoxAdapter(
+              child: ref
+                  .watch(notificationsProvider)
+                  .when(
+                    loading: () => const AppCard(
+                      child: SizedBox(height: 75, child: LoadingState()),
+                    ),
+                    error: (error, _) => AppCard(
+                      child: LoadError(
+                        message: ref.read(apiProvider).errorMessage(error),
+                        onRetry: () => ref.invalidate(notificationsProvider),
+                      ),
+                    ),
+                    data: (items) => items.isEmpty
+                        ? const AppCard(
+                            child: EmptyState(
+                              title: 'Belum ada aktivitas terbaru',
+                              message: 'Notifikasi dan pembaruan akan muncul di sini.',
+                              icon: Icons.notifications_none_rounded,
+                            ),
+                          )
+                        : AppCard(
+                            padding: EdgeInsets.zero,
+                            child: Column(
+                              children: [
+                                for (final item in items.take(3))
+                                  ListTile(
+                                    leading: const Icon(
+                                      Icons.notifications_none_rounded,
+                                      color: AppColors.steel,
+                                    ),
+                                    title: Text(
+                                      '${item['title'] ?? 'Notifikasi'}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: item['body'] == null
+                                        ? null
+                                        : Text(
+                                            '${item['body']}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                    onTap: () => onNavigate(4),
+                                  ),
+                              ],
+                            ),
+                          ),
+                  ),
             ),
           ),
           SliverToBoxAdapter(
@@ -392,9 +505,8 @@ class _DailyHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tasks = data['tasks'] as Map? ?? {};
-    final activities = data['activities'] as Map? ?? {};
-    final total = _int(tasks['total']) + _int(activities['total']);
-    final complete = _int(tasks['completed']) + _int(activities['successful']);
+    final total = _int(tasks['total']);
+    final complete = _int(tasks['completed']);
     final progress = total == 0
         ? 0.0
         : (complete / total).clamp(0, 1).toDouble();
@@ -476,7 +588,7 @@ class _DailyHero extends StatelessWidget {
                     Text(
                       total == 0
                           ? 'Mulai dari satu hal kecil'
-                          : '$complete dari $total selesai',
+                          : '$complete dari $total tugas selesai',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 17,
@@ -485,9 +597,7 @@ class _DailyHero extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      total == 0
-                          ? 'Aktivitas terjadwalmu akan tampil di sini.'
-                          : 'Kamu sudah melangkah. Satu hal lagi, satu langkah lagi.',
+                      total == 0 ? 'Tugas terjadwalmu akan tampil di sini.' : 'Ringkasan ini menghitung tugas hari ini yang dikirim backend.',
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: .73),
                         fontSize: 12,
@@ -507,10 +617,6 @@ class _DailyHero extends StatelessWidget {
                 label: '${_int(tasks['completed'])} tugas',
               ),
               const SizedBox(width: 12),
-              _HeroLabel(
-                icon: Icons.bolt_rounded,
-                label: '${_int(activities['successful'])} aktivitas',
-              ),
               const Spacer(),
               Text(
                 DateFormat('d MMM').format(DateTime.now()),
@@ -881,6 +987,14 @@ class _NextSessionCard extends StatelessWidget {
     );
   }
 }
+
+IconData _eventIcon(dynamic type) => switch (type) {
+  'task' => Icons.task_alt_rounded,
+  'workout' => Icons.fitness_center_rounded,
+  'activity' => Icons.bolt_rounded,
+  'transaction' => Icons.payments_outlined,
+  _ => Icons.event_outlined,
+};
 
 Future<void> _showQuickTodo(BuildContext context, WidgetRef ref) async {
   final title = TextEditingController();

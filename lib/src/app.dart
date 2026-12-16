@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
+import 'features/analytics/analytics_screen.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
 import 'features/calendar/calendar_screen.dart';
@@ -68,6 +69,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                       const FinanceScreen(),
                       const ProfileScreen(),
                       TasksScreen(onBack: () => setState(() => _selected = 0)),
+                      AnalyticsScreen(
+                        onBack: () => setState(() => _selected = 0),
+                      ),
                     ],
                   ),
                 ),
@@ -85,6 +89,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 const FinanceScreen(),
                 const ProfileScreen(),
                 TasksScreen(onBack: () => setState(() => _selected = 0)),
+                AnalyticsScreen(onBack: () => setState(() => _selected = 0)),
               ],
             ),
           if (compact)

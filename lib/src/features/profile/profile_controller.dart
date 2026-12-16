@@ -16,9 +16,8 @@ final settingsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
 
 final analyticsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   final raw = await ref.watch(apiProvider).get('/analytics');
-  final data = raw is Map ? raw['data'] : null;
-  if (data is! Map) return {};
-  return Map<String, dynamic>.from(data);
+  if (raw is! Map) return {};
+  return Map<String, dynamic>.from(raw);
 });
 
 final notificationsProvider = FutureProvider<List<Map<String, dynamic>>>((

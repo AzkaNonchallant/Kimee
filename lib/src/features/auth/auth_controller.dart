@@ -8,7 +8,7 @@ final authProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
   if (token == null) return null;
   try {
     final response = await api.get('/profile');
-    final profile = response is Map ? response['data'] : null;
+    final profile = response is Map ? (response['data'] ?? response) : null;
     if (profile is Map<String, dynamic>) return profile;
     if (profile is Map) return Map<String, dynamic>.from(profile);
     return null;
