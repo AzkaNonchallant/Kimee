@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/components.dart';
 import '../dashboard/dashboard_controller.dart';
 import 'finance_controller.dart';
+import 'imports_screen.dart';
 
 class FinanceScreen extends ConsumerWidget {
   const FinanceScreen({super.key});
@@ -41,9 +42,32 @@ class FinanceScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              IconButton.filledTonal(
-                onPressed: () => _addWallet(context, ref),
-                tooltip: 'Tambah dompet',
+              PopupMenuButton<String>(
+                tooltip: 'Aksi keuangan',
+                onSelected: (action) {
+                  if (action == 'wallet') {
+                    _addWallet(context, ref);
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Scaffold(
+                          body: SafeArea(
+                            child: ImportsScreen(
+                              onBack: () => Navigator.pop(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'wallet', child: Text('Tambah dompet')),
+                  PopupMenuItem(
+                    value: 'imports',
+                    child: Text('Import transaksi'),
+                  ),
+                ],
                 icon: const Icon(Icons.add_rounded),
               ),
             ],

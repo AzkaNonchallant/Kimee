@@ -10,6 +10,7 @@ import 'features/auth/login_screen.dart';
 import 'features/calendar/calendar_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/finance/finance_screen.dart';
+import 'features/finance/imports_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/tasks/tasks_screen.dart';
 import 'features/workout/workout_screen.dart';
@@ -72,6 +73,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                       AnalyticsScreen(
                         onBack: () => setState(() => _selected = 0),
                       ),
+                      ImportsScreen(
+                        onBack: () => setState(() => _selected = 3),
+                      ),
                     ],
                   ),
                 ),
@@ -90,6 +94,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 const ProfileScreen(),
                 TasksScreen(onBack: () => setState(() => _selected = 0)),
                 AnalyticsScreen(onBack: () => setState(() => _selected = 0)),
+                ImportsScreen(onBack: () => setState(() => _selected = 3)),
               ],
             ),
           if (compact)
