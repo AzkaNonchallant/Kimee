@@ -8,6 +8,7 @@ final workoutPlansProvider = FutureProvider<List<Map<String, dynamic>>>((
   final raw = await ref.watch(apiProvider).get('/workout-plans', {
     'active': true,
     'per_page': 20,
+    'include': 'days.movements',
   });
   return _items(raw);
 });

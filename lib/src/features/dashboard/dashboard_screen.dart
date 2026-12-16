@@ -8,7 +8,6 @@ import '../../core/widgets/components.dart';
 import '../auth/auth_controller.dart';
 import '../calendar/calendar_controller.dart';
 import '../finance/finance_controller.dart';
-import '../profile/profile_controller.dart';
 import '../tasks/tasks_controller.dart';
 import 'dashboard_controller.dart';
 
@@ -27,7 +26,7 @@ class DashboardScreen extends ConsumerWidget {
     final dashboard = ref.watch(dashboardProvider);
     final tasks = ref.watch(dashboardTasksProvider);
     final transactions = ref.watch(dashboardTransactionsProvider);
-    final user = ref.watch(authProvider).valueOrNull;
+    final user = ref.watch(authProvider).asData?.value;
     final name = (user?['name'] as String?)?.split(' ').first ?? 'kembali';
     return RefreshIndicator(
       color: AppColors.steel,
@@ -153,7 +152,7 @@ class DashboardScreen extends ConsumerWidget {
                     detail: 'selesai hari ini',
                     icon: Icons.check_circle_outline_rounded,
                     accent: AppColors.steel,
-                    onTap: () => onNavigate(1),
+                    onTap: () => onNavigate(5),
                   ),
                   _MetricCard(
                     label: 'Aktivitas',
@@ -162,7 +161,7 @@ class DashboardScreen extends ConsumerWidget {
                     detail: 'berhasil hari ini',
                     icon: Icons.bolt_rounded,
                     accent: AppColors.warning,
-                    onTap: () => onNavigate(1),
+                    onTap: () => onNavigate(5),
                   ),
                   _MetricCard(
                     label: 'Latihan',
@@ -248,7 +247,7 @@ class DashboardScreen extends ConsumerWidget {
               child: SectionTitle(
                 'Tugas hari ini',
                 action: 'Semua',
-                onAction: () => onNavigate(1),
+                onAction: () => onNavigate(5),
               ),
             ),
           ),
@@ -292,7 +291,7 @@ class DashboardScreen extends ConsumerWidget {
                                 _TaskRow(
                                   task: today[i],
                                   last: i == today.length - 1,
-                                  onTap: () => onNavigate(1),
+                                  onTap: () => onNavigate(5),
                                 ),
                             ],
                           ),

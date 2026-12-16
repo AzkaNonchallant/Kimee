@@ -76,7 +76,7 @@ class WorkoutScreen extends ConsumerWidget {
                   ),
                   data: (items) => _WeekSummary(
                     plans: items,
-                    sessions: sessions.valueOrNull ?? [],
+                    sessions: sessions.asData?.value ?? [],
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -507,7 +507,7 @@ Future<void> _newSession(
   WidgetRef ref, {
   Map<String, dynamic>? plan,
 }) async {
-  final plans = ref.read(workoutPlansProvider).valueOrNull ?? [];
+  final plans = ref.read(workoutPlansProvider).asData?.value ?? [];
   if (plans.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Belum ada program latihan aktif.')),

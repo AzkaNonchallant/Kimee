@@ -11,6 +11,7 @@ final calendarEventsProvider =
         'view': 'month',
         'date':
             '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+        'types[]': ['task', 'activity', 'workout', 'transaction'],
       });
       if (raw is! Map || raw['data'] is! List) return [];
       return (raw['data'] as List)

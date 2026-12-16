@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'src/app.dart';
-import 'src/core/api/api_client.dart';
 import 'src/core/theme/app_theme.dart';
 import 'src/features/auth/auth_controller.dart';
 
@@ -23,7 +22,7 @@ class LifeTrackApp extends ConsumerWidget {
       theme: AppTheme.light,
       home: auth.when(
         loading: () => const _StartupScreen(),
-        error: (_, __) => const AppBootstrapScreen(),
+        error: (error, stack) => const AppBootstrapScreen(),
         data: (session) =>
             session == null ? const AppBootstrapScreen() : const AppShell(),
       ),

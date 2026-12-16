@@ -9,7 +9,8 @@ import '../dashboard/dashboard_controller.dart';
 import 'tasks_controller.dart';
 
 class TasksScreen extends ConsumerStatefulWidget {
-  const TasksScreen({super.key});
+  const TasksScreen({super.key, required this.onBack});
+  final VoidCallback onBack;
   @override
   ConsumerState<TasksScreen> createState() => _TasksScreenState();
 }
@@ -25,10 +26,20 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         _PageHeader(
           title: 'Tugas',
           subtitle: 'Satu per satu, semua bisa selesai.',
-          action: IconButton.filledTonal(
-            onPressed: () => _addTask(context),
-            icon: const Icon(Icons.add_rounded),
-            tooltip: 'Tambah tugas',
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: widget.onBack,
+                icon: const Icon(Icons.arrow_back_rounded),
+                tooltip: 'Kembali',
+              ),
+              IconButton.filledTonal(
+                onPressed: () => _addTask(context),
+                icon: const Icon(Icons.add_rounded),
+                tooltip: 'Tambah tugas',
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 18),

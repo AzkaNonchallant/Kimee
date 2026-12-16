@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'core/api/api_client.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
@@ -42,16 +41,6 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   int _selected = 0;
-  final _screens = const [
-    DashboardScreen(onNavigate: _navigationCallback),
-    CalendarScreen(),
-    WorkoutScreen(),
-    FinanceScreen(),
-    ProfileScreen(),
-  ];
-
-  static void _navigationCallback(int _) {}
-
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
@@ -66,7 +55,22 @@ class _AppShellState extends ConsumerState<AppShell> {
                   selected: _selected,
                   onSelect: (index) => setState(() => _selected = index),
                 ),
-                Expanded(child: _screens[_selected]),
+                Expanded(
+                  child: IndexedStack(
+                    index: _selected,
+                    children: [
+                      DashboardScreen(
+                        onNavigate: (index) =>
+                            setState(() => _selected = index),
+                      ),
+                      const CalendarScreen(),
+                      const WorkoutScreen(),
+                      const FinanceScreen(),
+                      const ProfileScreen(),
+                      TasksScreen(onBack: () => setState(() => _selected = 0)),
+                    ],
+                  ),
+                ),
               ],
             )
           else
@@ -80,6 +84,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 const WorkoutScreen(),
                 const FinanceScreen(),
                 const ProfileScreen(),
+                TasksScreen(onBack: () => setState(() => _selected = 0)),
               ],
             ),
           if (compact)
@@ -88,7 +93,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               right: 16,
               bottom: 8 + MediaQuery.paddingOf(context).bottom,
               child: _FloatingNavigation(
-                selected: _selected,
+                selected: _selected < 5 ? _selected : 0,
                 onSelect: (index) => setState(() => _selected = index),
               ),
             ),
