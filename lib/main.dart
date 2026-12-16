@@ -24,7 +24,8 @@ class LifeTrackApp extends ConsumerWidget {
       home: auth.when(
         loading: () => const _StartupScreen(),
         error: (_, __) => const AppBootstrapScreen(),
-        data: (session) => session == null ? const AppBootstrapScreen() : const AppShell(),
+        data: (session) =>
+            session == null ? const AppBootstrapScreen() : const AppShell(),
       ),
     );
   }
@@ -34,7 +35,6 @@ class _StartupScreen extends StatelessWidget {
   const _StartupScreen();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+  Widget build(BuildContext context) =>
+      const Scaffold(body: Center(child: CircularProgressIndicator()));
 }

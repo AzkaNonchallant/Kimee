@@ -33,15 +33,50 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: AppColors.background,
       fontFamily: 'Inter',
       textTheme: const TextTheme(
-        displayLarge: TextStyle(fontSize: 46, fontWeight: FontWeight.w300, color: AppColors.navy, letterSpacing: -1.4),
-        headlineLarge: TextStyle(fontSize: 30, fontWeight: FontWeight.w600, color: AppColors.navy, letterSpacing: -0.8),
-        headlineMedium: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: AppColors.navy, letterSpacing: -0.5),
-        headlineSmall: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: AppColors.navy),
-        titleLarge: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: AppColors.navy),
-        titleMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.navy),
+        displayLarge: TextStyle(
+          fontSize: 46,
+          fontWeight: FontWeight.w300,
+          color: AppColors.navy,
+          letterSpacing: -1.4,
+        ),
+        headlineLarge: TextStyle(
+          fontSize: 30,
+          fontWeight: FontWeight.w600,
+          color: AppColors.navy,
+          letterSpacing: -0.8,
+        ),
+        headlineMedium: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w600,
+          color: AppColors.navy,
+          letterSpacing: -0.5,
+        ),
+        headlineSmall: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: AppColors.navy,
+        ),
+        titleLarge: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w500,
+          color: AppColors.navy,
+        ),
+        titleMedium: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.navy,
+        ),
         bodyLarge: TextStyle(fontSize: 16, height: 1.5, color: AppColors.navy),
-        bodyMedium: TextStyle(fontSize: 14, height: 1.45, color: AppColors.navy),
-        labelMedium: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.secondaryText),
+        bodyMedium: TextStyle(
+          fontSize: 14,
+          height: 1.45,
+          color: AppColors.navy,
+        ),
+        labelMedium: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: AppColors.secondaryText,
+        ),
       ),
       cardTheme: CardThemeData(
         color: Colors.white,
@@ -55,18 +90,35 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        hintStyle: const TextStyle(color: AppColors.secondaryText, fontSize: 14),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: AppColors.border)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: AppColors.border)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: AppColors.steel, width: 1.4)),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 15,
+        ),
+        hintStyle: const TextStyle(
+          color: AppColors.secondaryText,
+          fontSize: 14,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: AppColors.steel, width: 1.4),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.navy,
           foregroundColor: Colors.white,
           minimumSize: const Size(48, 50),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),

@@ -14,8 +14,15 @@ final settingsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   return Map<String, dynamic>.from(data as Map);
 });
 
-final notificationsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final raw = await ref.watch(apiProvider).get('/notifications', {'per_page': 20});
+final notificationsProvider = FutureProvider<List<Map<String, dynamic>>>((
+  ref,
+) async {
+  final raw = await ref.watch(apiProvider).get('/notifications', {
+    'per_page': 20,
+  });
   if (raw is! Map || raw['data'] is! List) return [];
-  return (raw['data'] as List).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  return (raw['data'] as List)
+      .whereType<Map>()
+      .map((item) => Map<String, dynamic>.from(item))
+      .toList();
 });
