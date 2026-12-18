@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/components.dart';
-import '../dashboard/dashboard_controller.dart';
+import 'task.dart';
 import 'tasks_controller.dart';
 
 class TasksScreen extends ConsumerStatefulWidget {
@@ -20,6 +20,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   @override
   Widget build(BuildContext context) {
     final tasks = ref.watch(allTasksProvider);
+    final actions = ref.read(taskActionsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -70,13 +71,13 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
           child: tasks.when(
             loading: () => const LoadingState(),
             error: (error, _) => LoadError(
-              message: ref.read(apiProvider).errorMessage(error),
+              message: apiErrorMessage(error),
               onRetry: () => ref.invalidate(allTasksProvider),
             ),
             data: (items) {
               final filtered = _filter == 'all'
                   ? items
-                  : items.where((task) => task['status'] == _filter).toList();
+                  : items.where((task) => task.status == _filter).toList();
               if (filtered.isEmpty)
                 return const EmptyState(
                   title: 'Belum ada tugas di sini',
@@ -93,25 +94,25 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 2, 20, 100),
                   itemCount: filtered.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) => _TaskCard(
-                    task: filtered[index],
-                    onComplete: () async {
-                      final api = ref.read(apiProvider);
-                      try {
-                        await api.post(
-                          '/tasks/${filtered[index]['id']}/complete',
-                        );
-                        ref.invalidate(allTasksProvider);
-                        ref.invalidate(dashboardProvider);
-                      } catch (error) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(api.errorMessage(error))),
-                          );
+                  itemBuilder: (context, index) {
+                    final task = filtered[index];
+                    return _TaskCard(
+                      task: task,
+                      onComplete: () async {
+                        final id = task.id;
+                        if (id == null) return;
+                        try {
+                          await actions.complete(id);
+                        } catch (error) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(apiErrorMessage(error))),
+                            );
+                          }
                         }
-                      }
-                    },
-                  ),
+                      },
+                    );
+                  },
                 ),
               );
             },
@@ -132,17 +133,14 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         title: title,
         formKey: formKey,
         onSave: () async {
-          final api = ref.read(apiProvider);
           try {
-            await api.post('/quick/todo', {'title': title.text.trim()});
-            ref.invalidate(allTasksProvider);
-            ref.invalidate(dashboardProvider);
+            await ref.read(taskActionsProvider).quickAdd(title.text.trim());
             if (sheetContext.mounted) Navigator.pop(sheetContext);
           } catch (error) {
             if (sheetContext.mounted)
               ScaffoldMessenger.of(
                 sheetContext,
-              ).showSnackBar(SnackBar(content: Text(api.errorMessage(error))));
+              ).showSnackBar(SnackBar(content: Text(apiErrorMessage(error))));
           }
         },
       ),
@@ -188,20 +186,20 @@ class _PageHeader extends StatelessWidget {
 
 class _TaskCard extends StatelessWidget {
   const _TaskCard({required this.task, required this.onComplete});
-  final Map<String, dynamic> task;
+  final Task task;
   final VoidCallback onComplete;
   @override
   Widget build(BuildContext context) {
-    final complete = task['status'] == 'completed';
-    final due = DateTime.tryParse('${task['due_at'] ?? ''}');
-    final priority = task['priority'];
+    final complete = task.isCompleted;
+    final due = task.dueAt;
+    final priority = task.priority;
     final color = switch (priority) {
       'urgent' => AppColors.danger,
       'high' => AppColors.warning,
       'low' => AppColors.success,
       _ => AppColors.steel,
     };
-    final label = switch (task['status']) {
+    final label = switch (task.status) {
       'completed' => 'Selesai',
       'in_progress' => 'Berjalan',
       'cancelled' => 'Dibatalkan',
@@ -238,7 +236,7 @@ class _TaskCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${task['title']}',
+                  task.title,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -246,10 +244,10 @@ class _TaskCard extends StatelessWidget {
                     color: complete ? AppColors.secondaryText : AppColors.navy,
                   ),
                 ),
-                if ((task['description'] as String?)?.isNotEmpty ?? false) ...[
+                if (task.description?.isNotEmpty ?? false) ...[
                   const SizedBox(height: 4),
                   Text(
-                    '${task['description']}',
+                    task.description!,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -274,9 +272,9 @@ class _TaskCard extends StatelessWidget {
                         color: AppColors.secondaryText,
                         icon: Icons.schedule_rounded,
                       ),
-                    if (task['category']?['name'] != null)
+                    if (task.categoryName != null)
                       Pill(
-                        label: '${task['category']['name']}',
+                        label: task.categoryName!,
                         color: AppColors.analytics,
                       ),
                   ],
@@ -299,7 +297,7 @@ class _TaskCard extends StatelessWidget {
   }
 }
 
-String _priority(dynamic priority) => switch (priority) {
+String _priority(String? priority) => switch (priority) {
   'urgent' => 'Penting',
   'high' => 'Tinggi',
   'low' => 'Ringan',

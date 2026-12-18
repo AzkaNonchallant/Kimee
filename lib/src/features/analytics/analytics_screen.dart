@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/components.dart';
-import '../profile/profile_controller.dart';
+import 'analytics_controller.dart';
 
 class AnalyticsScreen extends ConsumerWidget {
   const AnalyticsScreen({super.key, required this.onBack});
@@ -59,22 +59,11 @@ class AnalyticsScreen extends ConsumerWidget {
           child: analytics.when(
             loading: () => const LoadingState(),
             error: (error, _) => LoadError(
-              message: ref.read(apiProvider).errorMessage(error),
+              message: apiErrorMessage(error),
               onRetry: () => ref.invalidate(analyticsProvider),
             ),
             data: (data) {
-              final tasks = _map(data['tasks']);
-              final activities = _map(data['activities']);
-              final workout = _map(data['workout']);
-              final finance = _map(data['finance']);
-              final hasData = [
-                tasks['total'],
-                activities['total'],
-                workout['total'],
-                finance['income'],
-                finance['expense'],
-              ].any((value) => _number(value) > 0);
-              if (!hasData) {
+              if (!data.hasData) {
                 return const EmptyState(
                   title: 'Belum ada data analitik',
                   message: 'Saat catatan tugas, latihan, dan keuangan bertambah, ringkasannya tampil di sini.',
@@ -90,7 +79,7 @@ class AnalyticsScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
                   children: [
                     Text(
-                      '${data['from'] ?? ''}  ·  ${data['to'] ?? ''}',
+                      '${data.from}  ·  ${data.to}',
                       style: const TextStyle(
                         fontSize: 11,
                         color: AppColors.secondaryText,
@@ -104,15 +93,15 @@ class AnalyticsScreen extends ConsumerWidget {
                       metrics: [
                         (
                           'Tugas selesai',
-                          '${_int(tasks['completed'])} / ${_int(tasks['total'])}',
+                          '${data.tasks.completed} / ${data.tasks.total}',
                         ),
                         (
                           'Tingkat selesai',
-                          '${_number(tasks['completion_rate']).toStringAsFixed(1)}%',
+                          '${data.tasks.completionRate.toStringAsFixed(1)}%',
                         ),
                         (
                           'Aktivitas berhasil',
-                          '${_int(activities['success'])} / ${_int(activities['total'])}',
+                          '${data.activities.success} / ${data.activities.total}',
                         ),
                       ],
                     ),
@@ -124,15 +113,15 @@ class AnalyticsScreen extends ConsumerWidget {
                       metrics: [
                         (
                           'Sesi selesai',
-                          '${_int(workout['completed'])} / ${_int(workout['total'])}',
+                          '${data.workout.completed} / ${data.workout.total}',
                         ),
                         (
                           'Tingkat selesai',
-                          '${_number(workout['completion_rate']).toStringAsFixed(1)}%',
+                          '${data.workout.completionRate.toStringAsFixed(1)}%',
                         ),
                         (
                           'Volume latihan',
-                          '${workout['total_volume'] ?? '0.00'} kg',
+                          '${data.workout.totalVolume.toStringAsFixed(2)} kg',
                         ),
                       ],
                     ),
@@ -144,21 +133,22 @@ class AnalyticsScreen extends ConsumerWidget {
                       metrics: [
                         (
                           'Pemasukan',
-                          _currency(finance['income'], finance['currency']),
+                          _currency(data.finance.income, data.finance.currency),
                         ),
                         (
                           'Pengeluaran',
-                          _currency(finance['expense'], finance['currency']),
+                          _currency(
+                            data.finance.expense,
+                            data.finance.currency,
+                          ),
                         ),
                         (
                           'Neto',
-                          _currency(finance['net'], finance['currency']),
+                          _currency(data.finance.net, data.finance.currency),
                         ),
                       ],
                     ),
-                    if (finance['expense_by_category'] is List &&
-                        (finance['expense_by_category'] as List)
-                            .isNotEmpty) ...[
+                    if (data.finance.expenseByCategory.isNotEmpty) ...[
                       const SizedBox(height: 24),
                       const SectionTitle('Pengeluaran per kategori'),
                       const SizedBox(height: 12),
@@ -167,27 +157,24 @@ class AnalyticsScreen extends ConsumerWidget {
                         child: Column(
                           children: [
                             for (final category
-                                in finance['expense_by_category'] as List)
-                              if (category is Map)
-                                ListTile(
-                                  leading: const Icon(
-                                    Icons.circle,
-                                    size: 9,
-                                    color: AppColors.sage,
+                                in data.finance.expenseByCategory)
+                              ListTile(
+                                leading: const Icon(
+                                  Icons.circle,
+                                  size: 9,
+                                  color: AppColors.sage,
+                                ),
+                                title: Text(category.category),
+                                trailing: Text(
+                                  _currency(
+                                    category.total,
+                                    data.finance.currency,
                                   ),
-                                  title: Text(
-                                    '${category['category'] ?? 'Tanpa kategori'}',
-                                  ),
-                                  trailing: Text(
-                                    _currency(
-                                      category['total'],
-                                      finance['currency'],
-                                    ),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
+                              ),
                           ],
                         ),
                       ),
@@ -262,13 +249,11 @@ class _AnalyticsSection extends StatelessWidget {
   );
 }
 
-Map _map(dynamic value) => value is Map ? value : {};
-int _int(dynamic value) =>
-    value is num ? value.toInt() : int.tryParse('$value') ?? 0;
-double _number(dynamic value) =>
-    value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
-String _currency(dynamic amount, dynamic code) => NumberFormat.currency(
-  locale: 'id_ID',
-  symbol: code == 'IDR' ? 'Rp ' : '${code ?? 'IDR'} ',
-  decimalDigits: code == 'IDR' ? 0 : 2,
-).format(_number(amount));
+String _currency(double amount, String code) {
+  final currency = code.isEmpty ? 'IDR' : code;
+  return NumberFormat.currency(
+    locale: 'id_ID',
+    symbol: currency == 'IDR' ? 'Rp ' : '$currency ',
+    decimalDigits: currency == 'IDR' ? 0 : 2,
+  ).format(amount);
+}

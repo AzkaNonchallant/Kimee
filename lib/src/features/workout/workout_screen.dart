@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/components.dart';
-import '../dashboard/dashboard_controller.dart';
 import 'workout_controller.dart';
+import 'workout_models.dart';
 
 class WorkoutScreen extends ConsumerWidget {
   const WorkoutScreen({super.key});
@@ -70,7 +70,7 @@ class WorkoutScreen extends ConsumerWidget {
                   ),
                   error: (e, _) => AppCard(
                     child: LoadError(
-                      message: ref.read(apiProvider).errorMessage(e),
+                      message: apiErrorMessage(e),
                       onRetry: () => ref.invalidate(workoutPlansProvider),
                     ),
                   ),
@@ -124,7 +124,7 @@ class WorkoutScreen extends ConsumerWidget {
                   ),
                   error: (e, _) => AppCard(
                     child: LoadError(
-                      message: ref.read(apiProvider).errorMessage(e),
+                      message: apiErrorMessage(e),
                       onRetry: () => ref.invalidate(workoutSessionsProvider),
                     ),
                   ),
@@ -161,7 +161,7 @@ class WorkoutScreen extends ConsumerWidget {
                   ),
                   error: (e, _) => AppCard(
                     child: LoadError(
-                      message: ref.read(apiProvider).errorMessage(e),
+                      message: apiErrorMessage(e),
                       onRetry: () => ref.invalidate(exercisesProvider),
                     ),
                   ),
@@ -199,15 +199,15 @@ class WorkoutScreen extends ConsumerWidget {
                                     ),
                                     const SizedBox(width: 7),
                                     Text(
-                                      '${exercise['name']}',
+                                      exercise.name,
                                       style: const TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w500,
                                       ),
                                     ),
-                                    if (exercise['body_part'] != null)
+                                    if (exercise.bodyPart != null)
                                       Text(
-                                        ' · ${exercise['body_part']}',
+                                        ' · ${exercise.bodyPart}',
                                         style: const TextStyle(
                                           fontSize: 10,
                                           color: AppColors.secondaryText,
@@ -230,14 +230,15 @@ class WorkoutScreen extends ConsumerWidget {
 
 class _WeekSummary extends StatelessWidget {
   const _WeekSummary({required this.plans, required this.sessions});
-  final List<Map<String, dynamic>> plans, sessions;
+  final List<WorkoutPlan> plans;
+  final List<WorkoutSession> sessions;
   @override
   Widget build(BuildContext context) {
     final week = DateTime.now().subtract(
       Duration(days: DateTime.now().weekday - 1),
     );
     final weekSessions = sessions.where((s) {
-      final d = DateTime.tryParse('${s['scheduled_date'] ?? ''}');
+      final d = s.scheduledDate;
       return d != null &&
           !d.isBefore(DateTime(week.year, week.month, week.day)) &&
           d.isBefore(
@@ -248,9 +249,7 @@ class _WeekSummary extends StatelessWidget {
             ).add(const Duration(days: 7)),
           );
     }).toList();
-    final complete = weekSessions
-        .where((s) => s['status'] == 'completed')
-        .length;
+    final complete = weekSessions.where((s) => s.status == 'completed').length;
     return AppCard(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -343,15 +342,12 @@ class _WeekSummary extends StatelessWidget {
 
 class _PlanCard extends StatelessWidget {
   const _PlanCard({required this.plan, required this.onTap});
-  final Map<String, dynamic> plan;
+  final WorkoutPlan plan;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final days = (plan['days'] as List? ?? []).whereType<Map>().toList();
-    final count = days.fold<int>(
-      0,
-      (sum, d) => sum + ((d['movements'] as List?)?.length ?? 0),
-    );
+    final days = plan.days;
+    final count = plan.movementCount;
     return AppCard(
       onTap: onTap,
       child: Column(
@@ -377,7 +373,7 @@ class _PlanCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${plan['name']}',
+                      plan.name,
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -400,10 +396,10 @@ class _PlanCard extends StatelessWidget {
               ),
             ],
           ),
-          if ((plan['description'] as String?)?.isNotEmpty ?? false) ...[
+          if (plan.description?.isNotEmpty ?? false) ...[
             const SizedBox(height: 12),
             Text(
-              '${plan['description']}',
+              plan.description!,
               style: const TextStyle(
                 fontSize: 12,
                 color: AppColors.secondaryText,
@@ -418,8 +414,8 @@ class _PlanCard extends StatelessWidget {
               children: [
                 for (final day in days)
                   Pill(
-                    label: '${day['day_name']}',
-                    color: day['day_type'] == 'rest'
+                    label: day.dayName,
+                    color: day.isRest
                         ? AppColors.secondaryText
                         : AppColors.teal,
                   ),
@@ -434,19 +430,19 @@ class _PlanCard extends StatelessWidget {
 
 class _SessionRow extends StatelessWidget {
   const _SessionRow({required this.session, required this.last});
-  final Map<String, dynamic> session;
+  final WorkoutSession session;
   final bool last;
   @override
   Widget build(BuildContext context) {
-    final date = DateTime.tryParse('${session['scheduled_date'] ?? ''}');
-    final status = '${session['status'] ?? 'scheduled'}';
+    final date = session.scheduledDate;
+    final status = session.status;
     final complete = status == 'completed';
     final color = complete
         ? AppColors.success
         : status == 'skipped'
         ? AppColors.secondaryText
         : AppColors.teal;
-    final movements = (session['movements'] as List? ?? []);
+    final movements = session.movementCount;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
       child: Row(
@@ -470,7 +466,7 @@ class _SessionRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${session['session_name'] ?? 'Latihan'}',
+                  session.sessionName,
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -478,7 +474,7 @@ class _SessionRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${date == null ? '' : DateFormat('EEE, d MMM', 'id_ID').format(date)} · ${movements.length} gerakan',
+                  '${date == null ? '' : DateFormat('EEE, d MMM', 'id_ID').format(date)} · $movements gerakan',
                   style: const TextStyle(
                     fontSize: 10,
                     color: AppColors.secondaryText,
@@ -505,9 +501,10 @@ class _SessionRow extends StatelessWidget {
 Future<void> _newSession(
   BuildContext context,
   WidgetRef ref, {
-  Map<String, dynamic>? plan,
+  WorkoutPlan? plan,
 }) async {
-  final plans = ref.read(workoutPlansProvider).asData?.value ?? [];
+  final plans =
+      ref.read(workoutPlansProvider).asData?.value ?? const <WorkoutPlan>[];
   if (plans.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Belum ada program latihan aktif.')),
@@ -515,17 +512,14 @@ Future<void> _newSession(
     return;
   }
   final selectedPlan = plan ?? plans.first;
-  final days = (selectedPlan['days'] as List? ?? [])
-      .whereType<Map>()
-      .where((d) => d['day_type'] != 'rest')
-      .toList();
+  final days = selectedPlan.days.where((day) => !day.isRest).toList();
   if (days.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Program ini belum memiliki hari latihan.')),
     );
     return;
   }
-  Map<String, dynamic> selectedDay = Map<String, dynamic>.from(days.first);
+  var selectedDay = days.first;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -560,19 +554,16 @@ Future<void> _newSession(
               ),
               const SizedBox(height: 15),
               Text(
-                '${selectedPlan['name']}',
+                selectedPlan.name,
                 style: const TextStyle(color: AppColors.secondaryText),
               ),
               const SizedBox(height: 11),
-              DropdownButtonFormField<Map<String, dynamic>>(
+              DropdownButtonFormField<WorkoutDay>(
                 value: selectedDay,
                 decoration: const InputDecoration(labelText: 'Hari latihan'),
                 items: [
                   for (final day in days)
-                    DropdownMenuItem(
-                      value: Map<String, dynamic>.from(day),
-                      child: Text('${day['day_name']}'),
-                    ),
+                    DropdownMenuItem(value: day, child: Text(day.dayName)),
                 ],
                 onChanged: (v) =>
                     setState(() => selectedDay = v ?? selectedDay),
@@ -580,16 +571,12 @@ Future<void> _newSession(
               const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: () async {
-                  final api = ref.read(apiProvider);
+                  final dayId = selectedDay.id;
+                  if (dayId == null) return;
                   try {
-                    final date = DateFormat('yyyy-MM-dd')
-                        .format(DateTime.now());
-                    await api.post('/workout-sessions', {
-                      'scheduled_date': date,
-                      'exercise_program_day_id': selectedDay['id'],
-                    });
-                    ref.invalidate(workoutSessionsProvider);
-                    ref.invalidate(dashboardProvider);
+                    await ref
+                        .read(workoutActionsProvider)
+                        .startSession(dayId: dayId);
                     if (sheet.mounted) Navigator.pop(sheet);
                     if (context.mounted)
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -598,7 +585,7 @@ Future<void> _newSession(
                   } catch (e) {
                     if (sheet.mounted)
                       ScaffoldMessenger.of(sheet).showSnackBar(
-                        SnackBar(content: Text(api.errorMessage(e))),
+                        SnackBar(content: Text(apiErrorMessage(e))),
                       );
                   }
                 },

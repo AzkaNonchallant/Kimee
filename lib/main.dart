@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'src/app.dart';
 import 'src/core/theme/app_theme.dart';
-import 'src/features/auth/auth_controller.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,25 +14,12 @@ class LifeTrackApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authProvider);
-    return MaterialApp(
+    final router = ref.watch(routerProvider);
+    return MaterialApp.router(
       title: 'LIFETRACK',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: auth.when(
-        loading: () => const _StartupScreen(),
-        error: (error, stack) => const AppBootstrapScreen(),
-        data: (session) =>
-            session == null ? const AppBootstrapScreen() : const AppShell(),
-      ),
+      routerConfig: router,
     );
   }
-}
-
-class _StartupScreen extends StatelessWidget {
-  const _StartupScreen();
-
-  @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: CircularProgressIndicator()));
 }

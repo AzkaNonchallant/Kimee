@@ -1,24 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import 'auth_controller.dart';
 
-class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+class AuthScreen extends ConsumerStatefulWidget {
+  const AuthScreen({super.key, required this.register});
+
+  final bool register;
 
   @override
-  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  bool _register = false;
   bool _busy = false;
   bool _obscure = true;
   String? _error;
@@ -38,34 +40,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _busy = true;
       _error = null;
     });
-    final api = ref.read(apiProvider);
     try {
-      final response = await api.post(
-        _register ? '/auth/register' : '/auth/login',
-        _register
-            ? {
-                'name': _name.text.trim(),
-                'email': _email.text.trim(),
-                'password': _password.text,
-                'password_confirmation': _confirm.text,
-                'time_zone': DateTime.now().timeZoneName == 'WIB'
-                    ? 'Asia/Jakarta'
-                    : 'Asia/Jakarta',
-                'device_name': 'lifetrack-flutter',
-              }
-            : {
-                'email': _email.text.trim(),
-                'password': _password.text,
-                'device_name': 'lifetrack-flutter',
-              },
-      );
-      if (response is! Map || response['token'] is! String)
-        throw StateError('Respons login tidak valid.');
-      await api.saveToken(response['token'] as String);
-      ref.invalidate(authProvider);
+      final actions = ref.read(authActionsProvider);
+      if (widget.register) {
+        await actions.register(
+          name: _name.text.trim(),
+          email: _email.text.trim(),
+          password: _password.text,
+          passwordConfirmation: _confirm.text,
+        );
+      } else {
+        await actions.login(
+          email: _email.text.trim(),
+          password: _password.text,
+        );
+      }
     } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = api.errorMessage(error));
+      if (mounted) setState(() => _error = apiErrorMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -73,6 +64,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final register = widget.register;
     final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
       body: Container(
@@ -128,7 +120,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    _register
+                    register
                         ? 'Mulai hidup lebih seimbang.'
                         : 'Selamat datang kembali.',
                     style: Theme.of(context).textTheme.headlineLarge
@@ -136,7 +128,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    _register
+                    register
                         ? 'Satu tempat untuk rutinitas, jadwal, kesehatan, dan keuanganmu.'
                         : 'Ruang tenang untuk mengelola semua hal yang penting.',
                     style: const TextStyle(
@@ -165,11 +157,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            _register ? 'Buat akun' : 'Masuk ke akun',
+                            register ? 'Buat akun' : 'Masuk ke akun',
                             style: Theme.of(context).textTheme.headlineSmall,
                           ),
                           const SizedBox(height: 20),
-                          if (_register) ...[
+                          if (register) ...[
                             TextFormField(
                               controller: _name,
                               textCapitalization: TextCapitalization.words,
@@ -177,7 +169,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 labelText: 'Nama lengkap',
                                 prefixIcon: Icon(Icons.person_outline_rounded),
                               ),
-                              validator: (v) => (v == null || v.trim().isEmpty)
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
                                   ? 'Nama wajib diisi.'
                                   : null,
                             ),
@@ -191,7 +184,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               labelText: 'Email',
                               prefixIcon: Icon(Icons.alternate_email_rounded),
                             ),
-                            validator: (v) => (v == null || !v.contains('@'))
+                            validator: (value) =>
+                                value == null || !value.contains('@')
                                 ? 'Masukkan email yang valid.'
                                 : null,
                           ),
@@ -200,7 +194,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             controller: _password,
                             obscureText: _obscure,
                             autofillHints: [
-                              _register
+                              register
                                   ? AutofillHints.newPassword
                                   : AutofillHints.password,
                             ],
@@ -210,6 +204,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 Icons.lock_outline_rounded,
                               ),
                               suffixIcon: IconButton(
+                                tooltip: _obscure
+                                    ? 'Tampilkan kata sandi'
+                                    : 'Sembunyikan kata sandi',
                                 onPressed: () =>
                                     setState(() => _obscure = !_obscure),
                                 icon: Icon(
@@ -219,11 +216,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                               ),
                             ),
-                            validator: (v) => (v == null || v.length < 8)
+                            validator: (value) =>
+                                value == null || value.length < 8
                                 ? 'Kata sandi minimal 8 karakter.'
                                 : null,
                           ),
-                          if (_register) ...[
+                          if (register) ...[
                             const SizedBox(height: 14),
                             TextFormField(
                               controller: _confirm,
@@ -232,7 +230,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 labelText: 'Ulangi kata sandi',
                                 prefixIcon: Icon(Icons.lock_reset_rounded),
                               ),
-                              validator: (v) => v != _password.text
+                              validator: (value) => value != _password.text
                                   ? 'Kata sandi belum sama.'
                                   : null,
                             ),
@@ -266,18 +264,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : Text(_register ? 'Buat akun' : 'Masuk'),
+                                : Text(register ? 'Buat akun' : 'Masuk'),
                           ),
                           const SizedBox(height: 10),
                           TextButton(
                             onPressed: _busy
                                 ? null
-                                : () => setState(() {
-                                    _register = !_register;
-                                    _error = null;
-                                  }),
+                                : () => context.go(
+                                    register ? '/login' : '/register',
+                                  ),
                             child: Text(
-                              _register
+                              register
                                   ? 'Sudah punya akun? Masuk'
                                   : 'Belum punya akun? Daftar',
                               style: const TextStyle(color: AppColors.steel),

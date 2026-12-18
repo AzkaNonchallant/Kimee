@@ -15,17 +15,39 @@ import 'package:kime_fe/src/features/finance/imports_controller.dart';
 import 'package:kime_fe/src/features/finance/imports_screen.dart';
 
 void main() {
-  testWidgets('app opens the LIFETRACK sign-in shell', (tester) async {
+  testWidgets('app opens the LIFETRACK login route', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [authProvider.overrideWith((ref) async => null)],
         child: const LifeTrackApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('LIFETRACK'), findsOneWidget);
     expect(find.text('Masuk ke akun'), findsOneWidget);
+    expect(find.text('Belum punya akun? Daftar'), findsOneWidget);
+  });
+
+  testWidgets('registration has a separate route and form', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authProvider.overrideWith((ref) async => null)],
+        child: const LifeTrackApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.ensureVisible(find.text('Belum punya akun? Daftar'));
+    await tester.tap(find.text('Belum punya akun? Daftar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Buat akun'), findsNWidgets(2));
+    expect(find.text('Nama lengkap'), findsOneWidget);
+    expect(find.text('Ulangi kata sandi'), findsOneWidget);
+    expect(find.text('Sudah punya akun? Masuk'), findsOneWidget);
   });
 
   testWidgets('transaction imports show an honest empty state', (tester) async {

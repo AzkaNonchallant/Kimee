@@ -1,34 +1,52 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/api_client.dart';
+import '../auth/auth_controller.dart';
+import '../auth/auth_models.dart';
+import '../auth/auth_repository.dart';
+import 'profile_models.dart';
+import 'profile_repository.dart';
 
-final profileProvider = FutureProvider<Map<String, dynamic>>((ref) async {
-  final raw = await ref.watch(apiProvider).get('/profile');
-  final data = raw is Map ? raw['data'] : null;
-  return Map<String, dynamic>.from(data as Map);
-});
+final profileProvider = FutureProvider<UserProfile>(
+  (ref) async => ref.watch(authRepositoryProvider).fetchProfile(),
+);
 
-final settingsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
-  final raw = await ref.watch(apiProvider).get('/settings');
-  final data = raw is Map ? raw['data'] : null;
-  return Map<String, dynamic>.from(data as Map);
-});
+final settingsProvider = FutureProvider<AppSettings>(
+  (ref) async => ref.watch(profileRepositoryProvider).fetchSettings(),
+);
 
-final analyticsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
-  final raw = await ref.watch(apiProvider).get('/analytics');
-  if (raw is! Map) return {};
-  return Map<String, dynamic>.from(raw);
-});
+final notificationsProvider = FutureProvider<List<NotificationItem>>(
+  (ref) async => ref.watch(profileRepositoryProvider).fetchNotifications(),
+);
 
-final notificationsProvider = FutureProvider<List<Map<String, dynamic>>>((
-  ref,
-) async {
-  final raw = await ref.watch(apiProvider).get('/notifications', {
-    'per_page': 20,
-  });
-  if (raw is! Map || raw['data'] is! List) return [];
-  return (raw['data'] as List)
-      .whereType<Map>()
-      .map((item) => Map<String, dynamic>.from(item))
-      .toList();
-});
+final profileActionsProvider = Provider<ProfileActions>(
+  (ref) => ProfileActions(ref),
+);
+
+class ProfileActions {
+  ProfileActions(this._ref);
+
+  final Ref _ref;
+
+  Future<void> updateName(String name) async {
+    await _ref.read(authRepositoryProvider).updateProfile(name: name);
+    _ref.invalidate(profileProvider);
+    _ref.invalidate(authProvider);
+  }
+
+  Future<void> updateSettings(Map<String, dynamic> patch) async {
+    await _ref.read(profileRepositoryProvider).updateSettings(patch);
+    _ref.invalidate(settingsProvider);
+  }
+
+  Future<void> markNotificationRead(int id) async {
+    await _ref.read(profileRepositoryProvider).markNotificationRead(id);
+    _ref.invalidate(notificationsProvider);
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _ref.read(profileRepositoryProvider).markAllNotificationsRead();
+    _ref.invalidate(notificationsProvider);
+  }
+
+  Future<void> logout() => _ref.read(authActionsProvider).logout();
+}

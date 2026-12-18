@@ -1,34 +1,21 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/api_client.dart';
+import '../finance/finance_models.dart';
+import '../finance/finance_repository.dart';
+import '../tasks/task.dart';
+import '../tasks/task_repository.dart';
+import 'dashboard_models.dart';
+import 'dashboard_repository.dart';
 
-final dashboardProvider = FutureProvider<Map<String, dynamic>>((ref) async {
-  final raw = await ref.watch(apiProvider).get('/dashboard');
-  return Map<String, dynamic>.from(raw as Map);
-});
+final dashboardProvider = FutureProvider<DashboardSummary>(
+  (ref) async => ref.watch(dashboardRepositoryProvider).fetchSummary(),
+);
 
-final dashboardTasksProvider = FutureProvider<List<Map<String, dynamic>>>((
-  ref,
-) async {
-  final raw = await ref.watch(apiProvider).get('/tasks', {
-    'view': 'all',
-    'per_page': 8,
-  });
-  return _items(raw);
-});
+final dashboardTasksProvider = FutureProvider<List<Task>>(
+  (ref) async => ref.watch(taskRepositoryProvider).fetchDashboardTasks(),
+);
 
-final dashboardTransactionsProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) async {
-      final raw = await ref.watch(apiProvider).get('/transactions', {
-        'per_page': 6,
-      });
-      return _items(raw);
-    });
-
-List<Map<String, dynamic>> _items(dynamic value) {
-  if (value is! Map || value['data'] is! List) return [];
-  return (value['data'] as List)
-      .whereType<Map>()
-      .map((item) => Map<String, dynamic>.from(item))
-      .toList();
-}
+final dashboardTransactionsProvider = FutureProvider<List<Transaction>>(
+  (ref) async =>
+      ref.watch(financeRepositoryProvider).fetchTransactions(perPage: 6),
+);

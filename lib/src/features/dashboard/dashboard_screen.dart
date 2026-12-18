@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/components.dart';
 import '../auth/auth_controller.dart';
 import '../calendar/calendar_controller.dart';
+import '../dashboard/dashboard_models.dart';
 import '../finance/finance_controller.dart';
+import '../finance/finance_models.dart';
 import '../profile/profile_controller.dart';
+import '../tasks/task.dart';
 import '../tasks/tasks_controller.dart';
 import 'dashboard_controller.dart';
 
@@ -29,7 +32,7 @@ class DashboardScreen extends ConsumerWidget {
     final tasks = ref.watch(dashboardTasksProvider);
     final transactions = ref.watch(dashboardTransactionsProvider);
     final user = ref.watch(authProvider).asData?.value;
-    final name = (user?['name'] as String?)?.split(' ').first ?? 'kembali';
+    final name = user?.name.split(' ').first ?? 'kembali';
     return RefreshIndicator(
       color: AppColors.steel,
       onRefresh: () async {
@@ -39,9 +42,9 @@ class DashboardScreen extends ConsumerWidget {
         ref.invalidate(calendarEventsProvider);
         ref.invalidate(walletsProvider);
         ref.invalidate(allTasksProvider);
-        await ref
-            .read(dashboardProvider.future)
-            .catchError((_) => <String, dynamic>{});
+        try {
+          await ref.read(dashboardProvider.future);
+        } catch (_) {}
       },
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(
@@ -117,7 +120,7 @@ class DashboardScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        ref.read(apiProvider).errorMessage(error),
+                        apiErrorMessage(error),
                         style: const TextStyle(color: AppColors.secondaryText),
                       ),
                       const SizedBox(height: 10),
@@ -151,8 +154,7 @@ class DashboardScreen extends ConsumerWidget {
                 delegate: SliverChildListDelegate([
                   _MetricCard(
                     label: 'Tugas',
-                    value:
-                        '${_int(data['tasks']?['completed'])}/${_int(data['tasks']?['total'])}',
+                    value: '${data.tasks.completed}/${data.tasks.total}',
                     detail: 'selesai hari ini',
                     icon: Icons.check_circle_outline_rounded,
                     accent: AppColors.steel,
@@ -161,7 +163,7 @@ class DashboardScreen extends ConsumerWidget {
                   _MetricCard(
                     label: 'Aktivitas',
                     value:
-                        '${_int(data['activities']?['successful'])}/${_int(data['activities']?['total'])}',
+                        '${data.activities.successful}/${data.activities.total}',
                     detail: 'berhasil hari ini',
                     icon: Icons.bolt_rounded,
                     accent: AppColors.warning,
@@ -170,7 +172,7 @@ class DashboardScreen extends ConsumerWidget {
                   _MetricCard(
                     label: 'Latihan',
                     value:
-                        '${_int(data['workout']?['completed'])}/${_int(data['workout']?['scheduled'])}',
+                        '${data.workout.completed}/${data.workout.scheduled}',
                     detail: 'sesi hari ini',
                     icon: Icons.fitness_center_rounded,
                     accent: AppColors.teal,
@@ -179,8 +181,8 @@ class DashboardScreen extends ConsumerWidget {
                   _MetricCard(
                     label: 'Pengeluaran',
                     value: _currency(
-                      data['finance']?['expense_today'],
-                      data['finance']?['currency'],
+                      data.finance.expenseToday,
+                      data.finance.currency,
                     ),
                     detail: 'hari ini',
                     icon: Icons.account_balance_wallet_outlined,
@@ -273,7 +275,7 @@ class DashboardScreen extends ConsumerWidget {
                   final now = DateTime.now();
                   final today = items
                       .where((task) {
-                        final date = _date(task['due_at'] ?? task['starts_at']);
+                        final date = task.scheduledAt;
                         return date != null &&
                             date.year == now.year &&
                             date.month == now.month &&
@@ -369,7 +371,7 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 error: (error, _) => AppCard(
                   child: LoadError(
-                    message: ref.read(apiProvider).errorMessage(error),
+                    message: apiErrorMessage(error),
                     onRetry: () =>
                         ref.invalidate(calendarEventsProvider(DateTime.now())),
                   ),
@@ -377,7 +379,7 @@ class DashboardScreen extends ConsumerWidget {
                 data: (items) {
                   final now = DateTime.now();
                   final today = items.where((event) {
-                    final date = _date(event['date']);
+                    final date = event.date;
                     return date != null &&
                         date.year == now.year &&
                         date.month == now.month &&
@@ -399,23 +401,23 @@ class DashboardScreen extends ConsumerWidget {
                         for (final event in today)
                           ListTile(
                             leading: Icon(
-                              _eventIcon(event['type']),
+                              _eventIcon(event.type),
                               color: AppColors.steel,
                             ),
                             title: Text(
-                              '${event['title'] ?? 'Kegiatan'}',
+                              event.title.isEmpty ? 'Kegiatan' : event.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             subtitle: Text(
-                              '${event['type'] ?? ''} · ${event['starts_at'] ?? 'Sepanjang hari'}',
+                              '${event.type} · ${event.startsAt == null ? 'Sepanjang hari' : DateFormat('HH:mm').format(event.startsAt!)}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             onTap: () => onNavigate(
-                              event['type'] == 'workout'
+                              event.type == 'workout'
                                   ? 2
-                                  : event['type'] == 'transaction'
+                                  : event.type == 'transaction'
                                   ? 3
                                   : 1,
                             ),
@@ -448,7 +450,7 @@ class DashboardScreen extends ConsumerWidget {
                     ),
                     error: (error, _) => AppCard(
                       child: LoadError(
-                        message: ref.read(apiProvider).errorMessage(error),
+                        message: apiErrorMessage(error),
                         onRetry: () => ref.invalidate(notificationsProvider),
                       ),
                     ),
@@ -471,14 +473,14 @@ class DashboardScreen extends ConsumerWidget {
                                       color: AppColors.steel,
                                     ),
                                     title: Text(
-                                      '${item['title'] ?? 'Notifikasi'}',
+                                      item.title ?? 'Notifikasi',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    subtitle: item['body'] == null
+                                    subtitle: item.body == null
                                         ? null
                                         : Text(
-                                            '${item['body']}',
+                                            item.body!,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
@@ -501,15 +503,13 @@ class DashboardScreen extends ConsumerWidget {
 
 class _DailyHero extends StatelessWidget {
   const _DailyHero({required this.data});
-  final Map<String, dynamic> data;
+  final DashboardSummary data;
   @override
   Widget build(BuildContext context) {
-    final tasks = data['tasks'] as Map? ?? {};
-    final total = _int(tasks['total']);
-    final complete = _int(tasks['completed']);
-    final progress = total == 0
-        ? 0.0
-        : (complete / total).clamp(0, 1).toDouble();
+    final tasks = data.tasks;
+    final total = tasks.total;
+    final complete = tasks.completed;
+    final progress = tasks.progress;
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -612,10 +612,7 @@ class _DailyHero extends StatelessWidget {
           const SizedBox(height: 20),
           Row(
             children: [
-              _HeroLabel(
-                icon: Icons.check_rounded,
-                label: '${_int(tasks['completed'])} tugas',
-              ),
+              _HeroLabel(icon: Icons.check_rounded, label: '$complete tugas'),
               const SizedBox(width: 12),
               const Spacer(),
               Text(
@@ -783,13 +780,13 @@ class _ActionButton extends StatelessWidget {
 
 class _TaskRow extends StatelessWidget {
   const _TaskRow({required this.task, required this.last, required this.onTap});
-  final Map<String, dynamic> task;
+  final Task task;
   final bool last;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final completed = task['status'] == 'completed';
-    final date = _date(task['due_at'] ?? task['starts_at']);
+    final completed = task.isCompleted;
+    final date = task.scheduledAt;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -817,7 +814,7 @@ class _TaskRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${task['title'] ?? 'Tugas'}',
+                    task.title.isEmpty ? 'Tugas' : task.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -831,7 +828,7 @@ class _TaskRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${task['category']?['name'] ?? 'Umum'}${date == null ? '' : '  ·  ${DateFormat('HH:mm').format(date)}'}',
+                    '${task.categoryName ?? 'Umum'}${date == null ? '' : '  ·  ${DateFormat('HH:mm').format(date)}'}',
                     style: const TextStyle(
                       fontSize: 10,
                       color: AppColors.secondaryText,
@@ -841,8 +838,8 @@ class _TaskRow extends StatelessWidget {
               ),
             ),
             Pill(
-              label: _priorityLabel(task['priority']),
-              color: _priorityColor(task['priority']),
+              label: _priorityLabel(task.priority),
+              color: _priorityColor(task.priority),
             ),
             if (!last) ...[const SizedBox(width: 10), const SizedBox(width: 1)],
           ],
@@ -854,13 +851,13 @@ class _TaskRow extends StatelessWidget {
 
 class _TransactionRow extends StatelessWidget {
   const _TransactionRow({required this.transaction, required this.last});
-  final Map<String, dynamic> transaction;
+  final Transaction transaction;
   final bool last;
   @override
   Widget build(BuildContext context) {
-    final type = transaction['type'] as String? ?? '';
-    final income = type == 'income';
-    final date = _date(transaction['occurred_at']);
+    final type = transaction.type;
+    final income = transaction.isIncome;
+    final date = transaction.occurredAt;
     final accent = income ? AppColors.success : AppColors.danger;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -885,11 +882,12 @@ class _TransactionRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${transaction['merchant'] ?? (type == 'transfer'
+                  transaction.merchant ??
+                      (type == 'transfer'
                           ? 'Transfer'
                           : type == 'income'
                           ? 'Pemasukan'
-                          : 'Pengeluaran')}',
+                          : 'Pengeluaran'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -899,7 +897,7 @@ class _TransactionRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${transaction['category'] ?? (type == 'transfer' ? 'Transfer' : 'Tanpa kategori')}${date == null ? '' : '  ·  ${DateFormat('d MMM').format(date)}'}',
+                  '${transaction.category ?? (type == 'transfer' ? 'Transfer' : 'Tanpa kategori')}${date == null ? '' : '  ·  ${DateFormat('d MMM').format(date)}'}',
                   style: const TextStyle(
                     fontSize: 10,
                     color: AppColors.secondaryText,
@@ -913,7 +911,7 @@ class _TransactionRow extends StatelessWidget {
                 ? '+'
                 : type == 'expense'
                 ? '−'
-                : ''}${_currency(transaction['amount'], transaction['currency'])}',
+                : ''}${_currency(transaction.amount, transaction.currency)}',
             style: TextStyle(
               color: accent,
               fontWeight: FontWeight.w600,
@@ -926,69 +924,7 @@ class _TransactionRow extends StatelessWidget {
   }
 }
 
-class _NextSessionCard extends StatelessWidget {
-  const _NextSessionCard({required this.session});
-  final Map<String, dynamic>? session;
-  @override
-  Widget build(BuildContext context) {
-    if (session == null)
-      return const AppCard(
-        child: EmptyState(
-          title: 'Belum ada jadwal latihan',
-          message: 'Jadwalkan latihan agar muncul di sini.',
-          icon: Icons.fitness_center_rounded,
-        ),
-      );
-    final date = DateTime.tryParse('${session!['scheduled_date']}');
-    return AppCard(
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: AppColors.teal.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: const Icon(
-              Icons.fitness_center_rounded,
-              color: AppColors.teal,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${session!['session_name'] ?? 'Latihan'}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${date == null ? '' : DateFormat('EEEE, d MMM', 'id_ID').format(date)}  ·  ${(session!['scheduled_time'] as String? ?? '').substring(0, (session!['scheduled_time'] as String? ?? '').length >= 5 ? 5 : (session!['scheduled_time'] as String? ?? '').length)}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.secondaryText,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            color: AppColors.secondaryText,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-IconData _eventIcon(dynamic type) => switch (type) {
+IconData _eventIcon(String type) => switch (type) {
   'task' => Icons.task_alt_rounded,
   'workout' => Icons.fitness_center_rounded,
   'activity' => Icons.bolt_rounded,
@@ -1034,12 +970,9 @@ Future<void> _showQuickTodo(BuildContext context, WidgetRef ref) async {
                         if (!formKey.currentState!.validate()) return;
                         setBusy(true);
                         try {
-                          await ref.read(apiProvider).post('/quick/todo', {
-                            'title': title.text.trim(),
-                          });
-                          ref.invalidate(dashboardProvider);
-                          ref.invalidate(dashboardTasksProvider);
-                          ref.invalidate(allTasksProvider);
+                          await ref
+                              .read(taskActionsProvider)
+                              .quickAdd(title.text.trim());
                           if (sheetContext.mounted) Navigator.pop(sheetContext);
                           if (context.mounted)
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -1051,11 +984,7 @@ Future<void> _showQuickTodo(BuildContext context, WidgetRef ref) async {
                           setBusy(false);
                           if (sheetContext.mounted)
                             ScaffoldMessenger.of(sheetContext).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  ref.read(apiProvider).errorMessage(e),
-                                ),
-                              ),
+                              SnackBar(content: Text(apiErrorMessage(e))),
                             );
                         }
                       },
@@ -1080,14 +1009,9 @@ Future<void> _showQuickTodo(BuildContext context, WidgetRef ref) async {
 }
 
 Future<void> _showQuickFinance(BuildContext context, WidgetRef ref) async {
-  final walletsAsync = ref.read(walletsProvider);
-  List<Map<String, dynamic>> wallets = [];
+  List<Wallet> wallets = [];
   try {
-    wallets = await walletsAsync.when(
-      data: (v) async => v,
-      loading: () async => await ref.read(walletsProvider.future),
-      error: (_, __) async => [],
-    );
+    wallets = await ref.read(walletsProvider.future);
   } catch (_) {}
   if (!context.mounted) return;
   if (wallets.isEmpty) {
@@ -1101,7 +1025,7 @@ Future<void> _showQuickFinance(BuildContext context, WidgetRef ref) async {
   final amount = TextEditingController();
   final note = TextEditingController();
   final formKey = GlobalKey<FormState>();
-  var selectedWallet = '${wallets.first['id']}';
+  var selectedWallet = '${wallets.first.id}';
   var selectedType = 'expense';
   await showModalBottomSheet<void>(
     context: context,
@@ -1162,8 +1086,8 @@ Future<void> _showQuickFinance(BuildContext context, WidgetRef ref) async {
                 items: [
                   for (final wallet in wallets)
                     DropdownMenuItem(
-                      value: '${wallet['id']}',
-                      child: Text('${wallet['name']} · ${wallet['currency']}'),
+                      value: '${wallet.id}',
+                      child: Text('${wallet.name} · ${wallet.currency}'),
                     ),
                 ],
                 onChanged: (v) => localSetState(() {
@@ -1189,21 +1113,18 @@ Future<void> _showQuickFinance(BuildContext context, WidgetRef ref) async {
                           if (!formKey.currentState!.validate()) return;
                           setBusy(true);
                           try {
-                            await ref.read(apiProvider).post('/quick/finance', {
-                              'type': selectedType,
-                              'amount': amount.text.replaceAll(',', '.'),
-                              'wallet_id': int.parse(selectedWallet),
-                              'note': note.text.trim().isEmpty
-                                  ? null
-                                  : note.text.trim(),
-                              'idempotency_key': DateTime.now()
-                                  .microsecondsSinceEpoch
-                                  .toString(),
-                            });
-                            ref.invalidate(dashboardProvider);
-                            ref.invalidate(dashboardTransactionsProvider);
-                            ref.invalidate(transactionsProvider);
-                            ref.invalidate(walletsProvider);
+                            await ref
+                                .read(financeActionsProvider)
+                                .quickFinance(
+                                  type: selectedType,
+                                  amount: double.parse(
+                                    amount.text.replaceAll(',', '.'),
+                                  ),
+                                  walletId: int.parse(selectedWallet),
+                                  note: note.text.trim().isEmpty
+                                      ? null
+                                      : note.text.trim(),
+                                );
                             if (sheetContext.mounted)
                               Navigator.pop(sheetContext);
                             if (context.mounted)
@@ -1216,11 +1137,7 @@ Future<void> _showQuickFinance(BuildContext context, WidgetRef ref) async {
                             setBusy(false);
                             if (sheetContext.mounted)
                               ScaffoldMessenger.of(sheetContext).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    ref.read(apiProvider).errorMessage(e),
-                                  ),
-                                ),
+                                SnackBar(content: Text(apiErrorMessage(e))),
                               );
                           }
                         },
@@ -1311,14 +1228,8 @@ class _QuickSheetState extends State<_QuickSheet> {
   );
 }
 
-int _int(dynamic value) =>
-    value is num ? value.toInt() : int.tryParse('$value') ?? 0;
-DateTime? _date(dynamic value) =>
-    value is String ? DateTime.tryParse(value) : null;
-
-String _currency(dynamic value, dynamic currency) {
-  final amount = double.tryParse('$value') ?? 0;
-  final code = currency?.toString() ?? 'IDR';
+String _currency(double amount, String currency) {
+  final code = currency.isEmpty ? 'IDR' : currency;
   final formatted = NumberFormat.currency(
     locale: 'id_ID',
     symbol: code == 'IDR' ? 'Rp ' : '$code ',
@@ -1327,13 +1238,13 @@ String _currency(dynamic value, dynamic currency) {
   return formatted;
 }
 
-String _priorityLabel(dynamic value) => switch (value) {
+String _priorityLabel(String? value) => switch (value) {
   'urgent' => 'Penting',
   'high' => 'Tinggi',
   'low' => 'Ringan',
   _ => 'Normal',
 };
-Color _priorityColor(dynamic value) => switch (value) {
+Color _priorityColor(String? value) => switch (value) {
   'urgent' => AppColors.danger,
   'high' => AppColors.warning,
   'low' => AppColors.success,

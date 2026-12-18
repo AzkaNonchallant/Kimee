@@ -1,41 +1,35 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/api_client.dart';
+import '../dashboard/dashboard_controller.dart';
+import 'workout_models.dart';
+import 'workout_repository.dart';
 
-final workoutPlansProvider = FutureProvider<List<Map<String, dynamic>>>((
-  ref,
-) async {
-  final raw = await ref.watch(apiProvider).get('/workout-plans', {
-    'active': true,
-    'per_page': 20,
-    'include': 'days.movements',
-  });
-  return _items(raw);
-});
+final workoutPlansProvider = FutureProvider<List<WorkoutPlan>>(
+  (ref) async => ref.watch(workoutRepositoryProvider).fetchPlans(),
+);
 
-final workoutSessionsProvider = FutureProvider<List<Map<String, dynamic>>>((
-  ref,
-) async {
-  final raw = await ref.watch(apiProvider).get('/workout-sessions', {
-    'per_page': 20,
-  });
-  return _items(raw);
-});
+final workoutSessionsProvider = FutureProvider<List<WorkoutSession>>(
+  (ref) async => ref.watch(workoutRepositoryProvider).fetchSessions(),
+);
 
-final exercisesProvider = FutureProvider<List<Map<String, dynamic>>>((
-  ref,
-) async {
-  final raw = await ref.watch(apiProvider).get('/exercises', {
-    'active': true,
-    'per_page': 30,
-  });
-  return _items(raw);
-});
+final exercisesProvider = FutureProvider<List<Exercise>>(
+  (ref) async => ref.watch(workoutRepositoryProvider).fetchExercises(),
+);
 
-List<Map<String, dynamic>> _items(dynamic value) {
-  if (value is! Map || value['data'] is! List) return [];
-  return (value['data'] as List)
-      .whereType<Map>()
-      .map((item) => Map<String, dynamic>.from(item))
-      .toList();
+final workoutActionsProvider = Provider<WorkoutActions>(
+  (ref) => WorkoutActions(ref),
+);
+
+class WorkoutActions {
+  WorkoutActions(this._ref);
+
+  final Ref _ref;
+
+  Future<void> startSession({required int dayId}) async {
+    await _ref
+        .read(workoutRepositoryProvider)
+        .startSession(dayId: dayId, date: DateTime.now());
+    _ref.invalidate(workoutSessionsProvider);
+    _ref.invalidate(dashboardProvider);
+  }
 }

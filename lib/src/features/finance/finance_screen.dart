@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/components.dart';
-import '../dashboard/dashboard_controller.dart';
 import 'finance_controller.dart';
-import 'imports_screen.dart';
+import 'finance_models.dart';
 
 class FinanceScreen extends ConsumerWidget {
   const FinanceScreen({super.key});
@@ -48,17 +48,7 @@ class FinanceScreen extends ConsumerWidget {
                   if (action == 'wallet') {
                     _addWallet(context, ref);
                   } else {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => Scaffold(
-                          body: SafeArea(
-                            child: ImportsScreen(
-                              onBack: () => Navigator.pop(context),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
+                    context.go('/imports');
                   }
                 },
                 itemBuilder: (_) => const [
@@ -80,7 +70,6 @@ class FinanceScreen extends ConsumerWidget {
             onRefresh: () async {
               ref.invalidate(walletsProvider);
               ref.invalidate(transactionsProvider);
-              ref.invalidate(dashboardProvider);
             },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(
@@ -94,7 +83,7 @@ class FinanceScreen extends ConsumerWidget {
                   ),
                   error: (error, _) => AppCard(
                     child: LoadError(
-                      message: ref.read(apiProvider).errorMessage(error),
+                      message: apiErrorMessage(error),
                       onRetry: () => ref.invalidate(walletsProvider),
                     ),
                   ),
@@ -145,7 +134,7 @@ class FinanceScreen extends ConsumerWidget {
                   ),
                   error: (error, _) => AppCard(
                     child: LoadError(
-                      message: ref.read(apiProvider).errorMessage(error),
+                      message: apiErrorMessage(error),
                       onRetry: () => ref.invalidate(transactionsProvider),
                     ),
                   ),
@@ -179,15 +168,13 @@ class FinanceScreen extends ConsumerWidget {
 
 class _WalletOverview extends StatelessWidget {
   const _WalletOverview({required this.wallets});
-  final List<Map<String, dynamic>> wallets;
+  final List<Wallet> wallets;
   @override
   Widget build(BuildContext context) {
     final totals = <String, double>{};
     for (final wallet in wallets) {
-      final currency = '${wallet['currency'] ?? 'IDR'}';
-      totals[currency] =
-          (totals[currency] ?? 0) +
-          (double.tryParse('${wallet['current_balance']}') ?? 0);
+      totals[wallet.currency] =
+          (totals[wallet.currency] ?? 0) + wallet.currentBalance;
     }
     return Container(
       padding: const EdgeInsets.all(22),
@@ -271,16 +258,16 @@ class _WalletOverview extends StatelessWidget {
 
 class _WalletCard extends StatelessWidget {
   const _WalletCard({required this.wallet, required this.onReconcile});
-  final Map<String, dynamic> wallet;
+  final Wallet wallet;
   final VoidCallback onReconcile;
   @override
   Widget build(BuildContext context) {
-    final color = switch (wallet['type']) {
+    final color = switch (wallet.type) {
       'bank' => AppColors.steel,
       'ewallet' => AppColors.teal,
       _ => AppColors.sage,
     };
-    final icon = switch (wallet['type']) {
+    final icon = switch (wallet.type) {
       'bank' => Icons.account_balance_rounded,
       'ewallet' => Icons.phone_android_rounded,
       _ => Icons.payments_outlined,
@@ -304,7 +291,7 @@ class _WalletCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${wallet['name']}',
+                  wallet.name,
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
@@ -312,7 +299,7 @@ class _WalletCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${wallet['type'] ?? 'Dompet'} · ${wallet['currency'] ?? 'IDR'}',
+                  '${wallet.type} · ${wallet.currency}',
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppColors.secondaryText,
@@ -325,10 +312,7 @@ class _WalletCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                _format(
-                  double.tryParse('${wallet['current_balance']}') ?? 0,
-                  '${wallet['currency'] ?? 'IDR'}',
-                ),
+                _format(wallet.currentBalance, wallet.currency),
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -366,22 +350,22 @@ class _WalletCard extends StatelessWidget {
 
 class _TransactionTile extends StatelessWidget {
   const _TransactionTile({required this.transaction, required this.last});
-  final Map<String, dynamic> transaction;
+  final Transaction transaction;
   final bool last;
   @override
   Widget build(BuildContext context) {
-    final type = transaction['type'] as String? ?? 'expense';
-    final income = type == 'income';
-    final transfer = type == 'transfer';
+    final type = transaction.type;
+    final income = transaction.isIncome;
+    final transfer = transaction.isTransfer;
     final color = income
         ? AppColors.success
         : transfer
         ? AppColors.steel
         : AppColors.danger;
-    final date = DateTime.tryParse('${transaction['occurred_at'] ?? ''}');
-    final status = transaction['status'] == 'reversed'
+    final date = transaction.occurredAt;
+    final status = transaction.isReversed
         ? 'Dikoreksi'
-        : transaction['status'] == 'pending'
+        : transaction.isPending
         ? 'Menunggu'
         : 'Terkonfirmasi';
     return Padding(
@@ -411,11 +395,12 @@ class _TransactionTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${transaction['merchant'] ?? (transfer
+                  transaction.merchant ??
+                      (transfer
                           ? 'Transfer antar dompet'
                           : income
                           ? 'Pemasukan'
-                          : 'Pengeluaran')}',
+                          : 'Pengeluaran'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -425,7 +410,7 @@ class _TransactionTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${transaction['category'] ?? (transfer ? 'Transfer' : 'Tanpa kategori')} · ${date == null ? '' : DateFormat('d MMM, HH:mm').format(date)}',
+                  '${transaction.category ?? (transfer ? 'Transfer' : 'Tanpa kategori')} · ${date == null ? '' : DateFormat('d MMM, HH:mm').format(date)}',
                   style: const TextStyle(
                     fontSize: 10,
                     color: AppColors.secondaryText,
@@ -450,7 +435,7 @@ class _TransactionTile extends StatelessWidget {
                 ? '+'
                 : type == 'expense'
                 ? '−'
-                : ''}${_format(double.tryParse('${transaction['amount']}') ?? 0, '${transaction['currency'] ?? 'IDR'}')}',
+                : ''}${_format(transaction.amount, transaction.currency)}',
             style: TextStyle(
               fontSize: 12,
               color: color,
@@ -553,23 +538,21 @@ Future<void> _addWallet(BuildContext context, WidgetRef ref) async {
                   FilledButton(
                     onPressed: () async {
                       if (!form.currentState!.validate()) return;
-                      final api = ref.read(apiProvider);
                       try {
-                        await api.post('/wallets', {
-                          'name': name.text.trim(),
-                          'type': type,
-                          'currency': 'IDR',
-                          'beginning_balance': balance.text.replaceAll(
-                            ',',
-                            '.',
-                          ),
-                        });
-                        ref.invalidate(walletsProvider);
+                        await ref
+                            .read(financeActionsProvider)
+                            .createWallet(
+                              name: name.text.trim(),
+                              type: type,
+                              beginningBalance: double.parse(
+                                balance.text.replaceAll(',', '.'),
+                              ),
+                            );
                         if (sheetContext.mounted) Navigator.pop(sheetContext);
                       } catch (e) {
                         if (sheetContext.mounted)
                           ScaffoldMessenger.of(sheetContext).showSnackBar(
-                            SnackBar(content: Text(api.errorMessage(e))),
+                            SnackBar(content: Text(apiErrorMessage(e))),
                           );
                       }
                     },
@@ -590,14 +573,13 @@ Future<void> _addWallet(BuildContext context, WidgetRef ref) async {
 Future<void> _reconcile(
   BuildContext context,
   WidgetRef ref,
-  Map<String, dynamic> wallet,
+  Wallet wallet,
 ) async {
   try {
-    final raw = await ref
-        .read(apiProvider)
-        .get('/wallets/${wallet['id']}/reconcile');
+    final reconcile = await ref
+        .read(financeActionsProvider)
+        .reconcile(wallet.id);
     if (!context.mounted) return;
-    final data = Map<String, dynamic>.from((raw as Map)['data'] as Map);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -623,17 +605,17 @@ Future<void> _reconcile(
             ),
             const SizedBox(height: 20),
             Text(
-              'Rekonsiliasi · ${wallet['name']}',
+              'Rekonsiliasi · ${wallet.name}',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 14),
             for (final item in [
-              ('Saldo awal', 'beginning_balance'),
-              ('Total masuk', 'mutations_in'),
-              ('Total keluar', 'mutations_out'),
-              ('Saldo seharusnya', 'computed_balance'),
-              ('Saldo tersimpan', 'stored_balance'),
-              ('Selisih', 'difference'),
+              ('Saldo awal', reconcile.beginningBalance),
+              ('Total masuk', reconcile.mutationsIn),
+              ('Total keluar', reconcile.mutationsOut),
+              ('Saldo seharusnya', reconcile.computedBalance),
+              ('Saldo tersimpan', reconcile.storedBalance),
+              ('Selisih', reconcile.difference),
             ])
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 7),
@@ -646,10 +628,7 @@ Future<void> _reconcile(
                       ),
                     ),
                     Text(
-                      _format(
-                        double.tryParse('${data[item.$2]}') ?? 0,
-                        '${data['currency']}',
-                      ),
+                      _format(item.$2, reconcile.currency),
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ],
@@ -657,13 +636,9 @@ Future<void> _reconcile(
               ),
             const SizedBox(height: 12),
             Pill(
-              label: data['matches'] == true
-                  ? 'Saldo cocok'
-                  : 'Perlu diperiksa',
-              color: data['matches'] == true
-                  ? AppColors.success
-                  : AppColors.danger,
-              icon: data['matches'] == true
+              label: reconcile.matches ? 'Saldo cocok' : 'Perlu diperiksa',
+              color: reconcile.matches ? AppColors.success : AppColors.danger,
+              icon: reconcile.matches
                   ? Icons.verified_rounded
                   : Icons.warning_amber_rounded,
             ),
@@ -673,9 +648,8 @@ Future<void> _reconcile(
     );
   } catch (e) {
     if (context.mounted)
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ref.read(apiProvider).errorMessage(e))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
   }
 }
 

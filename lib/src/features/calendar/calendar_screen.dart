@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/components.dart';
+import '../tasks/tasks_controller.dart';
 import 'calendar_controller.dart';
+import 'calendar_models.dart';
 
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
@@ -64,21 +66,21 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             child: events.when(
               loading: () => const LoadingState(),
               error: (error, _) => LoadError(
-                message: ref.read(apiProvider).errorMessage(error),
+                message: apiErrorMessage(error),
                 onRetry: () => ref.invalidate(calendarEventsProvider(_month)),
               ),
               data: (items) {
                 final monthEvents = items
                     .where(
                       (event) =>
-                          _sameMonth(_date(event['date']) ?? _month, _month),
+                          event.date != null && _sameMonth(event.date!, _month),
                     )
                     .toList();
                 final selectedEvents = monthEvents
                     .where(
                       (event) =>
-                          _sameDay(_date(event['date']) ?? _month, _selected) &&
-                          (_filter == 'all' || event['type'] == _filter),
+                          _sameDay(event.date!, _selected) &&
+                          (_filter == 'all' || event.type == _filter),
                     )
                     .toList();
                 return ListView(
@@ -211,23 +213,23 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   FilledButton(
                     onPressed: () async {
                       if (!form.currentState!.validate()) return;
-                      final api = ref.read(apiProvider);
                       try {
-                        await api.post('/quick/todo', {
-                          'title': title.text.trim(),
-                          'due_at': DateTime(
-                            _selected.year,
-                            _selected.month,
-                            _selected.day,
-                            9,
-                          ).toIso8601String(),
-                        });
-                        ref.invalidate(calendarEventsProvider(_month));
+                        await ref
+                            .read(taskActionsProvider)
+                            .quickAdd(
+                              title.text.trim(),
+                              dueAt: DateTime(
+                                _selected.year,
+                                _selected.month,
+                                _selected.day,
+                                9,
+                              ),
+                            );
                         if (sheet.mounted) Navigator.pop(sheet);
                       } catch (e) {
                         if (sheet.mounted)
                           ScaffoldMessenger.of(sheet).showSnackBar(
-                            SnackBar(content: Text(api.errorMessage(e))),
+                            SnackBar(content: Text(apiErrorMessage(e))),
                           );
                       }
                     },
@@ -254,7 +256,7 @@ class _CalendarCard extends StatelessWidget {
     required this.onSelect,
   });
   final DateTime month, selected;
-  final List<Map<String, dynamic>> events;
+  final List<CalendarEvent> events;
   final VoidCallback onPrevious, onNext;
   final ValueChanged<DateTime> onSelect;
   @override
@@ -264,8 +266,10 @@ class _CalendarCard extends StatelessWidget {
     final days = List.generate(42, (i) => start.add(Duration(days: i)));
     final counts = <String, int>{};
     for (final event in events) {
-      final date = '${event['date']}';
-      counts[date] = (counts[date] ?? 0) + 1;
+      final date = event.date;
+      if (date == null) continue;
+      final key = _dateKey(date);
+      counts[key] = (counts[key] ?? 0) + 1;
     }
     return AppCard(
       padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
@@ -428,11 +432,11 @@ class _Legend extends StatelessWidget {
 
 class _EventRow extends StatelessWidget {
   const _EventRow({required this.event, required this.last});
-  final Map<String, dynamic> event;
+  final CalendarEvent event;
   final bool last;
   @override
   Widget build(BuildContext context) {
-    final type = '${event['type']}';
+    final type = event.type;
     final color = switch (type) {
       'task' => AppColors.steel,
       'activity' => AppColors.sage,
@@ -447,7 +451,7 @@ class _EventRow extends StatelessWidget {
       'transaction' => Icons.payments_outlined,
       _ => Icons.event_outlined,
     };
-    final start = DateTime.tryParse('${event['starts_at'] ?? ''}');
+    final start = event.startsAt;
     final label = switch (type) {
       'task' => 'Tugas',
       'activity' => 'Aktivitas',
@@ -474,7 +478,7 @@ class _EventRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${event['title'] ?? label}',
+                  event.title.isEmpty ? label : event.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -493,8 +497,7 @@ class _EventRow extends StatelessWidget {
               ],
             ),
           ),
-          if (event['status'] != null)
-            Pill(label: '${event['status']}', color: color),
+          if (event.status != null) Pill(label: event.status!, color: color),
         ],
       ),
     );
@@ -503,8 +506,6 @@ class _EventRow extends StatelessWidget {
 
 String _dateKey(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-DateTime? _date(dynamic value) =>
-    value is String ? DateTime.tryParse(value) : null;
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 bool _sameMonth(DateTime a, DateTime b) =>

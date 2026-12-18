@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/components.dart';
-import '../dashboard/dashboard_controller.dart';
-import 'finance_controller.dart';
+import 'finance_models.dart';
 import 'imports_controller.dart';
 
 class ImportsScreen extends ConsumerWidget {
@@ -61,16 +60,12 @@ class ImportsScreen extends ConsumerWidget {
           child: imports.when(
             loading: () => const LoadingState(),
             error: (error, _) => LoadError(
-              message: ref.read(apiProvider).errorMessage(error),
+              message: apiErrorMessage(error),
               onRetry: () => ref.invalidate(transactionImportsProvider),
             ),
             data: (items) {
-              final pending = items
-                  .where((item) => item['status'] == 'pending')
-                  .toList();
-              final closed = items
-                  .where((item) => item['status'] != 'pending')
-                  .toList();
+              final pending = items.where((item) => item.isPending).toList();
+              final closed = items.where((item) => !item.isPending).toList();
               return RefreshIndicator(
                 onRefresh: () async =>
                     ref.invalidate(transactionImportsProvider),
@@ -115,25 +110,25 @@ class ImportsScreen extends ConsumerWidget {
                             for (final item in closed)
                               ListTile(
                                 leading: Icon(
-                                  item['status'] == 'confirmed'
+                                  item.isConfirmed
                                       ? Icons.check_circle_outline_rounded
                                       : Icons.cancel_outlined,
-                                  color: item['status'] == 'confirmed'
+                                  color: item.isConfirmed
                                       ? AppColors.success
                                       : AppColors.secondaryText,
                                 ),
                                 title: Text(
-                                  '${item['parsed_merchant'] ?? 'Transaksi import'}',
+                                  item.parsedMerchant ?? 'Transaksi import',
                                 ),
                                 subtitle: Text(
-                                  '${_status(item['status'])} · ${item['source_type'] ?? ''}',
+                                  '${_status(item.status)} · ${item.sourceType ?? ''}',
                                 ),
-                                trailing: item['parsed_amount'] == null
+                                trailing: item.parsedAmount == null
                                     ? null
                                     : Text(
                                         _money(
-                                          item['parsed_amount'],
-                                          item['parsed_currency'],
+                                          item.parsedAmount!,
+                                          item.parsedCurrency,
                                         ),
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
@@ -155,13 +150,13 @@ class ImportsScreen extends ConsumerWidget {
   }
 }
 
-class _ImportCard extends StatelessWidget {
+class _ImportCard extends ConsumerWidget {
   const _ImportCard({required this.item, required this.onReview});
-  final Map<String, dynamic> item;
+  final TransactionImport item;
   final VoidCallback onReview;
   @override
-  Widget build(BuildContext context) {
-    final date = DateTime.tryParse('${item['parsed_transaction_at'] ?? ''}');
+  Widget build(BuildContext context, WidgetRef ref) {
+    final date = item.parsedTransactionAt;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -186,7 +181,7 @@ class _ImportCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${item['parsed_merchant'] ?? 'Transaksi tanpa nama'}',
+                      item.parsedMerchant ?? 'Transaksi tanpa nama',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -196,7 +191,7 @@ class _ImportCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${item['source_type'] ?? 'manual'}${date == null ? '' : ' · ${DateFormat('d MMM yyyy, HH:mm').format(date)}'}',
+                      '${item.sourceType ?? 'manual'}${date == null ? '' : ' · ${DateFormat('d MMM yyyy, HH:mm').format(date)}'}',
                       style: const TextStyle(
                         fontSize: 11,
                         color: AppColors.secondaryText,
@@ -206,7 +201,7 @@ class _ImportCard extends StatelessWidget {
                 ),
               ),
               Text(
-                _money(item['parsed_amount'], item['parsed_currency']),
+                _money(item.parsedAmount, item.parsedCurrency),
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -223,7 +218,7 @@ class _ImportCard extends StatelessWidget {
               ),
               const Spacer(),
               TextButton(
-                onPressed: () => _rejectImport(context),
+                onPressed: () => _rejectImport(context, ref),
                 style: TextButton.styleFrom(foregroundColor: AppColors.danger),
                 child: const Text('Tolak'),
               ),
@@ -234,19 +229,16 @@ class _ImportCard extends StatelessWidget {
     );
   }
 
-  Future<void> _rejectImport(BuildContext context) async {
-    final container = ProviderScope.containerOf(context);
-    final api = container.read(apiProvider);
+  Future<void> _rejectImport(BuildContext context, WidgetRef ref) async {
     try {
-      await api.post('/transaction-imports/${item['id']}/reject');
-      container.invalidate(transactionImportsProvider);
+      await ref.read(importActionsProvider).reject(item.id);
       if (context.mounted)
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Import ditolak.')));
     } catch (error) {
       if (context.mounted)
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(api.errorMessage(error))));
+            .showSnackBar(SnackBar(content: Text(apiErrorMessage(error))));
     }
   }
 }
@@ -254,14 +246,14 @@ class _ImportCard extends StatelessWidget {
 Future<void> _reviewImport(
   BuildContext context,
   WidgetRef ref,
-  Map<String, dynamic> item,
+  TransactionImport item,
 ) async {
   final wallets = await ref
       .read(importWalletsProvider.future)
-      .catchError((_) => <Map<String, dynamic>>[]);
+      .catchError((_) => <Wallet>[]);
   final categories = await ref
       .read(importCategoriesProvider.future)
-      .catchError((_) => <Map<String, dynamic>>[]);
+      .catchError((_) => <FinanceCategory>[]);
   if (!context.mounted) return;
   if (wallets.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -271,14 +263,12 @@ Future<void> _reviewImport(
     );
     return;
   }
-  final amount = TextEditingController(text: '${item['parsed_amount'] ?? ''}');
-  final merchant = TextEditingController(
-    text: '${item['parsed_merchant'] ?? ''}',
-  );
+  final amount = TextEditingController(text: '${item.parsedAmount ?? ''}');
+  final merchant = TextEditingController(text: item.parsedMerchant ?? '');
   final note = TextEditingController();
   final form = GlobalKey<FormState>();
   var type = 'expense';
-  var walletId = '${wallets.first['id']}';
+  var walletId = '${wallets.first.id}';
   String? categoryId;
   await showModalBottomSheet<void>(
     context: context,
@@ -366,10 +356,8 @@ Future<void> _reviewImport(
                     items: [
                       for (final wallet in wallets)
                         DropdownMenuItem(
-                          value: '${wallet['id']}',
-                          child: Text(
-                            '${wallet['name']} · ${wallet['currency']}',
-                          ),
+                          value: '${wallet.id}',
+                          child: Text('${wallet.name} · ${wallet.currency}'),
                         ),
                     ],
                     onChanged: (value) =>
@@ -389,8 +377,8 @@ Future<void> _reviewImport(
                         ),
                         for (final category in categories)
                           DropdownMenuItem(
-                            value: '${category['id']}',
-                            child: Text('${category['name']}'),
+                            value: '${category.id}',
+                            child: Text(category.name),
                           ),
                       ],
                       onChanged: (value) => setState(() => categoryId = value),
@@ -407,35 +395,32 @@ Future<void> _reviewImport(
                   FilledButton(
                     onPressed: () async {
                       if (!form.currentState!.validate()) return;
-                      final api = ref.read(apiProvider);
                       try {
-                        await api.post(
-                          '/transaction-imports/${item['id']}/confirm',
-                          {
-                            'type': type,
-                            'wallet_id': int.parse(walletId),
-                            'category_id': categoryId == null
-                                ? null
-                                : int.parse(categoryId!),
-                            'amount': amount.text.replaceAll(',', '.'),
-                            'merchant': merchant.text.trim().isEmpty
-                                ? null
-                                : merchant.text.trim(),
-                            'occurred_at': item['parsed_transaction_at'],
-                            'note': note.text.trim().isEmpty
-                                ? null
-                                : note.text.trim(),
-                          },
-                        );
-                        ref.invalidate(transactionImportsProvider);
-                        ref.invalidate(transactionsProvider);
-                        ref.invalidate(walletsProvider);
-                        ref.invalidate(dashboardProvider);
+                        await ref
+                            .read(importActionsProvider)
+                            .confirm(
+                              importId: item.id,
+                              type: type,
+                              walletId: int.parse(walletId),
+                              categoryId: categoryId == null
+                                  ? null
+                                  : int.parse(categoryId!),
+                              amount: double.parse(
+                                amount.text.replaceAll(',', '.'),
+                              ),
+                              merchant: merchant.text.trim().isEmpty
+                                  ? null
+                                  : merchant.text.trim(),
+                              occurredAt: item.parsedTransactionAt,
+                              note: note.text.trim().isEmpty
+                                  ? null
+                                  : note.text.trim(),
+                            );
                         if (sheet.mounted) Navigator.pop(sheet);
                       } catch (error) {
                         if (sheet.mounted)
                           ScaffoldMessenger.of(sheet).showSnackBar(
-                            SnackBar(content: Text(api.errorMessage(error))),
+                            SnackBar(content: Text(apiErrorMessage(error))),
                           );
                       }
                     },
@@ -454,14 +439,14 @@ Future<void> _reviewImport(
   note.dispose();
 }
 
-String _status(dynamic value) => switch (value) {
+String _status(String value) => switch (value) {
   'pending' => 'Menunggu',
   'confirmed' => 'Dikonfirmasi',
   'rejected' => 'Ditolak',
-  _ => '$value',
+  _ => value,
 };
-String _money(dynamic amount, dynamic currency) => NumberFormat.currency(
+String _money(double? amount, String? currency) => NumberFormat.currency(
   locale: 'id_ID',
   symbol: currency == 'IDR' || currency == null ? 'Rp ' : '$currency ',
   decimalDigits: currency == 'IDR' || currency == null ? 0 : 2,
-).format(double.tryParse('$amount') ?? 0);
+).format(amount ?? 0);

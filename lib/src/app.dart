@@ -2,11 +2,12 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/analytics/analytics_screen.dart';
 import 'features/auth/auth_controller.dart';
-import 'features/auth/login_screen.dart';
+import 'features/auth/auth_screen.dart';
 import 'features/calendar/calendar_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/finance/finance_screen.dart';
@@ -15,38 +16,114 @@ import 'features/profile/profile_screen.dart';
 import 'features/tasks/tasks_screen.dart';
 import 'features/workout/workout_screen.dart';
 
-class AppBootstrapScreen extends ConsumerStatefulWidget {
-  const AppBootstrapScreen({super.key});
-  @override
-  ConsumerState<AppBootstrapScreen> createState() => _AppBootstrapScreenState();
+final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = _RouterRefresh();
+  ref.listen(authProvider, (previous, next) => refresh.notify());
+  ref.onDispose(() {
+    refresh.dispose();
+  });
+  return GoRouter(
+    initialLocation: '/login',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final session = ref.read(authProvider);
+      if (session.isLoading) return null;
+      final loggedIn = session.asData?.value != null;
+      final atAuth =
+          state.matchedLocation == '/login' ||
+          state.matchedLocation == '/register';
+      if (!loggedIn && !atAuth) return '/login';
+      if (loggedIn && atAuth) return '/home';
+      if (state.matchedLocation == '/') return loggedIn ? '/home' : '/login';
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/', redirect: (context, state) => '/home'),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const AuthScreen(register: false),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const AuthScreen(register: true),
+      ),
+      ShellRoute(
+        builder: (context, state, child) =>
+            AppShell(location: state.matchedLocation, child: child),
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (context, state) => DashboardScreen(
+              onNavigate: (index) => context.go(_pathFor(index)),
+            ),
+          ),
+          GoRoute(
+            path: '/calendar',
+            builder: (context, state) => const CalendarScreen(),
+          ),
+          GoRoute(
+            path: '/workout',
+            builder: (context, state) => const WorkoutScreen(),
+          ),
+          GoRoute(
+            path: '/finance',
+            builder: (context, state) => const FinanceScreen(),
+          ),
+          GoRoute(
+            path: '/profile',
+            builder: (context, state) => const ProfileScreen(),
+          ),
+          GoRoute(
+            path: '/tasks',
+            builder: (context, state) =>
+                TasksScreen(onBack: () => context.go('/home')),
+          ),
+          GoRoute(
+            path: '/analytics',
+            builder: (context, state) =>
+                AnalyticsScreen(onBack: () => context.go('/home')),
+          ),
+          GoRoute(
+            path: '/imports',
+            builder: (context, state) =>
+                ImportsScreen(onBack: () => context.go('/finance')),
+          ),
+        ],
+      ),
+    ],
+  );
+});
+
+class _RouterRefresh extends ChangeNotifier {
+  void notify() => notifyListeners();
 }
 
-class _AppBootstrapScreenState extends ConsumerState<AppBootstrapScreen> {
-  @override
-  Widget build(BuildContext context) {
-    final auth = ref.watch(authProvider);
-    return auth.when(
-      loading: () =>
-          const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (_, __) => const LoginScreen(),
-      data: (session) =>
-          session == null ? const LoginScreen() : const AppShell(),
-    );
-  }
-}
+String _pathFor(int index) => switch (index) {
+  1 => '/calendar',
+  2 => '/workout',
+  3 => '/finance',
+  4 => '/profile',
+  5 => '/tasks',
+  6 => '/analytics',
+  7 => '/imports',
+  _ => '/home',
+};
 
-class AppShell extends ConsumerStatefulWidget {
-  const AppShell({super.key});
-  @override
-  ConsumerState<AppShell> createState() => _AppShellState();
-}
-
-class _AppShellState extends ConsumerState<AppShell> {
-  int _selected = 0;
+class AppShell extends StatelessWidget {
+  const AppShell({super.key, required this.location, required this.child});
+  final String location;
+  final Widget child;
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final compact = size.width < 700;
+    final selected = switch (location) {
+      '/calendar' => 1,
+      '/workout' => 2,
+      '/finance' || '/imports' => 3,
+      '/profile' => 4,
+      _ => 0,
+    };
     return Scaffold(
       body: Stack(
         children: [
@@ -54,57 +131,22 @@ class _AppShellState extends ConsumerState<AppShell> {
             Row(
               children: [
                 _SideNavigation(
-                  selected: _selected,
-                  onSelect: (index) => setState(() => _selected = index),
+                  selected: selected,
+                  onSelect: (index) => context.go(_pathFor(index)),
                 ),
-                Expanded(
-                  child: IndexedStack(
-                    index: _selected,
-                    children: [
-                      DashboardScreen(
-                        onNavigate: (index) =>
-                            setState(() => _selected = index),
-                      ),
-                      const CalendarScreen(),
-                      const WorkoutScreen(),
-                      const FinanceScreen(),
-                      const ProfileScreen(),
-                      TasksScreen(onBack: () => setState(() => _selected = 0)),
-                      AnalyticsScreen(
-                        onBack: () => setState(() => _selected = 0),
-                      ),
-                      ImportsScreen(
-                        onBack: () => setState(() => _selected = 3),
-                      ),
-                    ],
-                  ),
-                ),
+                Expanded(child: child),
               ],
             )
           else
-            IndexedStack(
-              index: _selected,
-              children: [
-                DashboardScreen(
-                  onNavigate: (index) => setState(() => _selected = index),
-                ),
-                const CalendarScreen(),
-                const WorkoutScreen(),
-                const FinanceScreen(),
-                const ProfileScreen(),
-                TasksScreen(onBack: () => setState(() => _selected = 0)),
-                AnalyticsScreen(onBack: () => setState(() => _selected = 0)),
-                ImportsScreen(onBack: () => setState(() => _selected = 3)),
-              ],
-            ),
+            child,
           if (compact)
             Positioned(
               left: 16,
               right: 16,
               bottom: 8 + MediaQuery.paddingOf(context).bottom,
               child: _FloatingNavigation(
-                selected: _selected < 5 ? _selected : 0,
-                onSelect: (index) => setState(() => _selected = index),
+                selected: selected,
+                onSelect: (index) => context.go(_pathFor(index)),
               ),
             ),
         ],

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/components.dart';
-import '../auth/auth_controller.dart';
+import '../auth/auth_models.dart';
 import 'profile_controller.dart';
+import 'profile_models.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -54,7 +55,7 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   error: (e, _) => AppCard(
                     child: LoadError(
-                      message: ref.read(apiProvider).errorMessage(e),
+                      message: apiErrorMessage(e),
                       onRetry: () => ref.invalidate(profileProvider),
                     ),
                   ),
@@ -65,7 +66,7 @@ class ProfileScreen extends ConsumerWidget {
                           radius: 27,
                           backgroundColor: AppColors.mist,
                           child: Text(
-                            _initials('${user['name'] ?? ''}'),
+                            _initials(user.name),
                             style: const TextStyle(
                               fontSize: 16,
                               color: AppColors.navy,
@@ -79,7 +80,7 @@ class ProfileScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${user['name'] ?? 'Pengguna'}',
+                                user.name.isEmpty ? 'Pengguna' : user.name,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 16,
@@ -87,7 +88,7 @@ class ProfileScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${user['email'] ?? ''}',
+                                user.email,
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppColors.secondaryText,
@@ -95,7 +96,7 @@ class ProfileScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 5),
                               Text(
-                                '${user['time_zone'] ?? 'Asia/Jakarta'}',
+                                user.timeZone,
                                 style: const TextStyle(
                                   fontSize: 10,
                                   color: AppColors.steel,
@@ -128,7 +129,7 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   error: (e, _) => AppCard(
                     child: LoadError(
-                      message: ref.read(apiProvider).errorMessage(e),
+                      message: apiErrorMessage(e),
                       onRetry: () => ref.invalidate(settingsProvider),
                     ),
                   ),
@@ -140,7 +141,7 @@ class ProfileScreen extends ConsumerWidget {
                           title: 'Pengingat tugas',
                           subtitle: 'Untuk tugas yang mendekati jadwalnya',
                           icon: Icons.task_alt_rounded,
-                          value: data['todo_reminders'] == true,
+                          value: data.todoReminders,
                           onChanged: (v) => _patchSetting(context, ref, {
                             'todo_reminders': v,
                           }),
@@ -149,7 +150,7 @@ class ProfileScreen extends ConsumerWidget {
                           title: 'Pengingat latihan',
                           subtitle: 'Sesi latihan terjadwal',
                           icon: Icons.fitness_center_rounded,
-                          value: data['workout_reminders'] == true,
+                          value: data.workoutReminders,
                           onChanged: (v) => _patchSetting(context, ref, {
                             'workout_reminders': v,
                           }),
@@ -158,7 +159,7 @@ class ProfileScreen extends ConsumerWidget {
                           title: 'Pengingat aktivitas',
                           subtitle: 'Rutinitas dan kebiasaan harian',
                           icon: Icons.bolt_rounded,
-                          value: data['activity_reminders'] == true,
+                          value: data.activityReminders,
                           onChanged: (v) => _patchSetting(context, ref, {
                             'activity_reminders': v,
                           }),
@@ -167,7 +168,7 @@ class ProfileScreen extends ConsumerWidget {
                           title: 'Ringkasan harian',
                           subtitle: 'Kilasan singkat setiap malam',
                           icon: Icons.summarize_outlined,
-                          value: data['daily_summary'] == true,
+                          value: data.dailySummary,
                           onChanged: (v) =>
                               _patchSetting(context, ref, {'daily_summary': v}),
                         ),
@@ -175,7 +176,7 @@ class ProfileScreen extends ConsumerWidget {
                           title: 'Import transaksi',
                           subtitle: 'Ingatkan transaksi yang perlu ditinjau',
                           icon: Icons.file_download_outlined,
-                          value: data['import_pending'] == true,
+                          value: data.importPending,
                           onChanged: (v) => _patchSetting(context, ref, {
                             'import_pending': v,
                           }),
@@ -184,7 +185,7 @@ class ProfileScreen extends ConsumerWidget {
                           title: 'Push notification',
                           subtitle: 'Kirim notifikasi ke perangkat',
                           icon: Icons.notifications_active_outlined,
-                          value: data['push_enabled'] == true,
+                          value: data.pushEnabled,
                           onChanged: (v) =>
                               _patchSetting(context, ref, {'push_enabled': v}),
                         ),
@@ -205,7 +206,7 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                           ),
                           subtitle: Text(
-                            'Waktu lokal · ${data['daily_summary_time'] ?? '20:00'}',
+                            'Waktu lokal · ${data.dailySummaryTime}',
                             style: const TextStyle(
                               fontSize: 10,
                               color: AppColors.secondaryText,
@@ -218,7 +219,7 @@ class ProfileScreen extends ConsumerWidget {
                           onTap: () => _pickSummaryTime(
                             context,
                             ref,
-                            data['daily_summary_time'] as String? ?? '20:00',
+                            data.dailySummaryTime,
                           ),
                         ),
                       ],
@@ -239,7 +240,7 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   error: (e, _) => AppCard(
                     child: LoadError(
-                      message: ref.read(apiProvider).errorMessage(e),
+                      message: apiErrorMessage(e),
                       onRetry: () => ref.invalidate(notificationsProvider),
                     ),
                   ),
@@ -258,7 +259,7 @@ class ProfileScreen extends ConsumerWidget {
                                   item: items[i],
                                   last: i == items.length - 1,
                                   onTap: () =>
-                                      _markRead(context, ref, items[i]['id']),
+                                      _markRead(context, ref, items[i].id),
                                 ),
                             ],
                           ),
@@ -362,12 +363,12 @@ class _NotificationRow extends StatelessWidget {
     required this.last,
     required this.onTap,
   });
-  final Map<String, dynamic> item;
+  final NotificationItem item;
   final bool last;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final kind = '${item['kind'] ?? ''}';
+    final kind = item.kind ?? '';
     final icon = switch (kind) {
       'todo_reminder' => Icons.task_alt_rounded,
       'workout_reminder' => Icons.fitness_center_rounded,
@@ -382,7 +383,7 @@ class _NotificationRow extends StatelessWidget {
       'daily_summary' => AppColors.analytics,
       _ => AppColors.warning,
     };
-    final unread = item['read_at'] == null;
+    final unread = item.isUnread;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -404,16 +405,16 @@ class _NotificationRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${item['title'] ?? 'Notifikasi'}',
+                    item.title ?? 'Notifikasi',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: unread ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
-                  if (item['body'] != null) ...[
+                  if (item.body != null) ...[
                     const SizedBox(height: 3),
                     Text(
-                      '${item['body']}',
+                      item.body!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -446,14 +447,12 @@ Future<void> _patchSetting(
   WidgetRef ref,
   Map<String, dynamic> body,
 ) async {
-  final api = ref.read(apiProvider);
   try {
-    await api.patch('/settings', body);
-    ref.invalidate(settingsProvider);
+    await ref.read(profileActionsProvider).updateSettings(body);
   } catch (e) {
     if (context.mounted)
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(api.errorMessage(e))));
+          .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
   }
 }
 
@@ -475,37 +474,33 @@ Future<void> _pickSummaryTime(
     });
 }
 
-Future<void> _markRead(BuildContext context, WidgetRef ref, dynamic id) async {
+Future<void> _markRead(BuildContext context, WidgetRef ref, int? id) async {
   if (id == null) return;
-  final api = ref.read(apiProvider);
   try {
-    await api.post('/notifications/$id/read');
-    ref.invalidate(notificationsProvider);
+    await ref.read(profileActionsProvider).markNotificationRead(id);
   } catch (e) {
     if (context.mounted)
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(api.errorMessage(e))));
+          .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
   }
 }
 
 Future<void> _markAllRead(BuildContext context, WidgetRef ref) async {
-  final api = ref.read(apiProvider);
   try {
-    await api.post('/notifications/read-all');
-    ref.invalidate(notificationsProvider);
+    await ref.read(profileActionsProvider).markAllNotificationsRead();
   } catch (e) {
     if (context.mounted)
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(api.errorMessage(e))));
+          .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
   }
 }
 
 Future<void> _editProfile(
   BuildContext context,
   WidgetRef ref,
-  Map<String, dynamic> user,
+  UserProfile user,
 ) async {
-  final name = TextEditingController(text: '${user['name'] ?? ''}');
+  final name = TextEditingController(text: user.name);
   final form = GlobalKey<FormState>();
   await showDialog<void>(
     context: context,
@@ -529,16 +524,15 @@ Future<void> _editProfile(
         FilledButton(
           onPressed: () async {
             if (!form.currentState!.validate()) return;
-            final api = ref.read(apiProvider);
             try {
-              await api.patch('/profile', {'name': name.text.trim()});
-              ref.invalidate(profileProvider);
-              ref.invalidate(authProvider);
+              await ref
+                  .read(profileActionsProvider)
+                  .updateName(name.text.trim());
               if (dialog.mounted) Navigator.pop(dialog);
             } catch (e) {
               if (dialog.mounted)
                 ScaffoldMessenger.of(dialog)
-                    .showSnackBar(SnackBar(content: Text(api.errorMessage(e))));
+                    .showSnackBar(SnackBar(content: Text(apiErrorMessage(e))));
             }
           },
           child: const Text('Simpan'),
@@ -568,12 +562,9 @@ Future<void> _logout(BuildContext context, WidgetRef ref) async {
     ),
   );
   if (confirm != true) return;
-  final api = ref.read(apiProvider);
   try {
-    await api.post('/auth/logout');
+    await ref.read(profileActionsProvider).logout();
   } catch (_) {}
-  await api.clearToken();
-  ref.invalidate(authProvider);
 }
 
 String _initials(String name) {
